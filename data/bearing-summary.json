@@ -1,0 +1,38 @@
+{
+  "rows": 1691,
+  "unique_destinations": 750,
+  "row_status_counts": {
+    "calculated": 1216,
+    "multiple_approaches": 454,
+    "invalid_coordinates": 14,
+    "no_valid_approach": 7
+  },
+  "destination_status_counts": {
+    "calculated": 515,
+    "multiple_approaches": 231,
+    "no_valid_approach": 4
+  },
+  "unique_approaches": 1091,
+  "maximum_destination_snap_m": 50,
+  "maximum_origin_snap_m": 1500,
+  "simulated_seed_radius_m": 3000,
+  "simulated_seed_bearings": [
+    0,
+    45,
+    90,
+    135,
+    180,
+    225,
+    270,
+    315
+  ],
+  "checkpoint_distance_m": 500,
+  "distance_metric": "sum of spherical distances along unsimplified step geometry",
+  "direction": "heading of route segment at checkpoint, toward destination",
+  "old_origin_fields_used": false,
+  "scope": "sampled approach routes, not exhaustive; not filtered exclusively to toll roads",
+  "routing_request": "route/v1/driving; steps=true; geometries=geojson; continue_straight=false; inbound legs extracted from batched waypoints",
+  "endpoint": "https://router.project-osrm.org",
+  "documentation": "https://project-osrm.org/docs/v5.24.0/api/",
+  "calculated_at": "2026-11-12T17:03:44.112378+00:00"
+}
