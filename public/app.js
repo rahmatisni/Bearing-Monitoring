@@ -80,7 +80,7 @@ if(typeof L==='undefined'){error('Leaﬂet gagal dimuat. Periksa koneksi interne
  }
  function options(id,pairs,first){const el=$(id),previous=el.value;el.replaceChildren(new Option(first,''));for(const [value,label] of pairs)el.add(new Option(label,value));if([...el.options].some(o=>o.value===previous))el.value=previous;}
  async function load(){const request=++requestNumber;$('reload').disabled=true;$('mapStatus').textContent='Memuat data…';error('');try{
-   const response=await fetch('/api/pois?dataset='+encodeURIComponent($('dataset').value),{cache:'no-store'});const data=await response.json();if(request!==requestNumber)return;
+   const response=await fetch('api/pois?dataset='+encodeURIComponent($('dataset').value),{cache:'no-store'});const data=await response.json();if(request!==requestNumber)return;
    if(!response.ok)throw Error(data.warnings?.join(' ')||'HTTP '+response.status);
    all=uniquePois(data.pois);$('warnings').replaceChildren();for(const text of data.warnings){const p=document.createElement('p');p.className='warning';p.textContent=text;$('warnings').append(p);}
    $('sourceStats').replaceChildren();for(const s of data.stats){const div=document.createElement('div');div.className='source-stat';div.textContent=s.error?`${s.file}: gagal dimuat`:`${s.file}: ${s.total} baris · ${s.valid} koordinat valid · ${s.invalid} dilewati${s.inactive?' · '+s.inactive+' non-aktif':''}${s.duplicateOf?' · salinan '+s.duplicateOf+' (tidak dihitung ulang)':''}`;$('sourceStats').append(div);}
