@@ -79,17 +79,17 @@ if(typeof L==='undefined'){error('Leaﬂet gagal dimuat. Periksa koneksi interne
   if(autoFit)fit();refreshArrows();
  }
  function options(id,pairs,first){const el=$(id),previous=el.value;el.replaceChildren(new Option(first,''));for(const [value,label] of pairs)el.add(new Option(label,value));if([...el.options].some(o=>o.value===previous))el.value=previous;}
- async function load(){const request=++requestNumber;$('reload').disabled=true;$('mapStatus').textContent='Memuat data…';error('');try{
-   const response=await fetch('api/pois?dataset='+encodeURIComponent($('dataset').value),{cache:'no-store'});const data=await response.json();if(request!==requestNumber)return;
+ async function load(refresh=false){const request=++requestNumber;$('reload').disabled=true;$('mapStatus').textContent='Memuat data…';error('');try{
+   const response=await fetch('api/pois?dataset='+encodeURIComponent($('dataset').value)+(refresh?'&refresh=1':''),{cache:'no-store'});const data=await response.json();if(request!==requestNumber)return;
    if(!response.ok)throw Error(data.warnings?.join(' ')||'HTTP '+response.status);
    all=uniquePois(data.pois);$('warnings').replaceChildren();for(const text of data.warnings){const p=document.createElement('p');p.className='warning';p.textContent=text;$('warnings').append(p);}
-   $('sourceStats').replaceChildren();for(const s of data.stats){const div=document.createElement('div');div.className='source-stat';div.textContent=s.error?`${s.file}: gagal dimuat`:`${s.file}: ${s.total} baris · ${s.valid} koordinat valid · ${s.invalid} dilewati${s.inactive?' · '+s.inactive+' non-aktif':''}${s.duplicateOf?' · salinan '+s.duplicateOf+' (tidak dihitung ulang)':''}`;$('sourceStats').append(div);}
-   const invalid=data.stats.filter(s=>!s.duplicateOf).reduce((n,s)=>n+s.invalid,0);$('qualityTitle').textContent=`Informasi data · ${invalid} baris dilewati`;$('quality').open=data.warnings.some(w=>w.includes('identik'));
+   $('sourceStats').replaceChildren();for(const s of data.stats){const div=document.createElement('div');div.className='source-stat';div.textContent=s.error?`${s.file}: gagal dimuat`:`${s.file}${s.updatedAt?' ('+({api:'diperbarui',cache:'cache',stale:'data lama'}[s.mode]||'')+' '+new Date(s.updatedAt).toLocaleTimeString('id-ID')+')':''}: ${s.total} baris · ${s.valid} koordinat valid · ${s.invalid} dilewati${s.inactive?' · '+s.inactive+' non-aktif':''}${s.duplicateOf?' · salinan '+s.duplicateOf+' (tidak dihitung ulang)':''}`;$('sourceStats').append(div);}
+   const invalid=data.stats.filter(s=>!s.duplicateOf).reduce((n,s)=>n+s.invalid,0);$('qualityTitle').textContent=`Informasi data · ${invalid} baris dilewati`;$('quality').open=data.warnings.some(w=>/gagal|sampel/.test(w));
    for(const type of Object.keys(defs))$('count-'+type).textContent=all.filter(p=>p.category===type).length;
    const highways=new Map();for(const p of all)if(p.highway&&(p.highwayName||!highways.has(p.highway)))highways.set(p.highway,p.highwayName||`Ruas ${p.highway}`);options('highway',[...highways].sort((a,b)=>a[1].localeCompare(b[1],'id',{numeric:true})),'Semua ruas');options('route',[...new Set(all.map(p=>p.route).filter(Boolean))].sort().map(v=>[v,v]),'Semua arah');
    render(true);
   }catch(e){if(request!==requestNumber)return;all=[];render();error(e.message);$('mapStatus').textContent='Data gagal dimuat';}finally{if(request===requestNumber)$('reload').disabled=false;}}
- $('reload').onclick=load;$('dataset').onchange=()=>{ for(const el of $('categories').querySelectorAll('input'))el.checked=true;$('search').value='';$('highway').value='';$('route').value='';$('bearingFilter').value='all';load();};$('fit').onclick=fit;
+ $('reload').onclick=()=>load(true); // paksa ambil ulang dari API, lewati cache server$('dataset').onchange=()=>{ for(const el of $('categories').querySelectorAll('input'))el.checked=true;$('search').value='';$('highway').value='';$('route').value='';$('bearingFilter').value='all';load();};$('fit').onclick=fit;
  $('categories').onchange=()=>render(true);for(const id of ['highway','route','bearingFilter'])$(id).onchange=()=>render(true);
  let timer;$('search').oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>render(true),180);};$('showArrows').onchange=()=>render(false);
  map.on('zoomend',()=>{refreshArrows();$('mapStatus').textContent=`${groups.length} lokasi · ${shown.length} POI${$('showArrows').checked&&map.getZoom()<12?' · Perbesar peta untuk melihat panah':''}`;});

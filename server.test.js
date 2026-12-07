@@ -15,10 +15,10 @@ test('HTTP routes, current JSON, bad JSON and disallowed paths', async t => {
   const base = `http://127.0.0.1:${server.address().port}`;
   const home = await fetch(base);
   assert.equal(home.status, 200);
-  assert.match(await home.text(), /src="\/app.js"/);
+  assert.match(await home.text(), /src="app.js"/);
   const app = await fetch(base+'/app.js');
   assert.equal(app.status,200);
-  assert.match(await app.text(), /\/api\/pois/);
+  assert.match(await app.text(), /api\/pois/);
   assert.deepEqual(await (await fetch(base+'/api/poi')).json(), [{bearing:'0'}]);
   await writeFile(dataPath, '[{"bearing":"90"}]');
   assert.deepEqual(await (await fetch(base+'/api/poi')).json(), [{bearing:'90'}]);

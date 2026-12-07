@@ -1,0 +1,645 @@
+{
+ "status": true,
+ "data": [
+  {
+   "id": 1,
+   "id_induk": 1,
+   "highway_id": "3",
+   "km": "KM 33+000 - 34+000",
+   "jalur": "A",
+   "lat": "-6.5326916",
+   "lon": "106.8525711",
+   "bearing": null
+  },
+  {
+   "id": 2,
+   "id_induk": 2,
+   "highway_id": "3",
+   "km": "KM 40+000 - 41+000",
+   "jalur": "B ",
+   "lat": "-6.6020690",
+   "lon": "106.8312740",
+   "bearing": null
+  },
+  {
+   "id": 3,
+   "id_induk": 3,
+   "highway_id": "3",
+   "km": "KM 44+000 - 45+000",
+   "jalur": "B ",
+   "lat": "-6.6311019",
+   "lon": "106.8387974",
+   "bearing": null
+  },
+  {
+   "id": 4,
+   "id_induk": 4,
+   "highway_id": "26",
+   "km": "KM 57+000 - 58+000",
+   "jalur": "A",
+   "lat": "-6.1549002",
+   "lon": "106.9404795",
+   "bearing": null
+  },
+  {
+   "id": 5,
+   "id_induk": 5,
+   "highway_id": "2",
+   "km": "KM 88+000 - 89+000",
+   "jalur": "A",
+   "lat": "-6.6097727",
+   "lon": "107.4217598",
+   "bearing": null
+  },
+  {
+   "id": 6,
+   "id_induk": 6,
+   "highway_id": "2",
+   "km": "KM 86+000 - 87+000",
+   "jalur": "B",
+   "lat": "-6.5871757",
+   "lon": "107.4313731",
+   "bearing": null
+  },
+  {
+   "id": 7,
+   "id_induk": 7,
+   "highway_id": "2",
+   "km": "KM 87+000 - 88+000",
+   "jalur": "B ",
+   "lat": "-6.6004078",
+   "lon": "107.4269775",
+   "bearing": null
+  },
+  {
+   "id": 8,
+   "id_induk": 8,
+   "highway_id": "2",
+   "km": "KM 91+000 - 92+000",
+   "jalur": "B ",
+   "lat": "-6.6351959",
+   "lon": "107.4249604",
+   "bearing": null
+  },
+  {
+   "id": 9,
+   "id_induk": 9,
+   "highway_id": "1",
+   "km": "KM 33+000 - 34+000",
+   "jalur": "B",
+   "lat": "-6.3224502",
+   "lon": "107.1526206",
+   "bearing": "121.9"
+  },
+  {
+   "id": 10,
+   "id_induk": 10,
+   "highway_id": "1",
+   "km": "KM 34+000 - 35+000",
+   "jalur": "B",
+   "lat": "-6.3281190",
+   "lon": "107.1632475",
+   "bearing": "115.5"
+  },
+  {
+   "id": 11,
+   "id_induk": 11,
+   "highway_id": "1",
+   "km": "KM 48+000 - 49+000",
+   "jalur": "B ",
+   "lat": "-6.3496850",
+   "lon": "107.2816710",
+   "bearing": "93.5"
+  },
+  {
+   "id": 12,
+   "id_induk": 12,
+   "highway_id": "9",
+   "km": "KM 351+000 - 352+000",
+   "jalur": "B ",
+   "lat": "-6.9241295",
+   "lon": "109.7794664",
+   "bearing": null
+  },
+  {
+   "id": 13,
+   "id_induk": 13,
+   "highway_id": "10",
+   "km": "KM 430+000 - 431+000",
+   "jalur": "B ",
+   "lat": "-7.0388917",
+   "lon": "110.4334391",
+   "bearing": null
+  },
+  {
+   "id": 14,
+   "id_induk": 14,
+   "highway_id": "11",
+   "km": "KM 453+000 -454+000",
+   "jalur": "B ",
+   "lat": "-7.3189690",
+   "lon": "110.5267756",
+   "bearing": null
+  },
+  {
+   "id": 15,
+   "id_induk": 15,
+   "highway_id": "11",
+   "km": "KM 479+000 - 480+000",
+   "jalur": "A",
+   "lat": "-7.5102887",
+   "lon": "110.6162670",
+   "bearing": null
+  },
+  {
+   "id": 16,
+   "id_induk": 16,
+   "highway_id": "12",
+   "km": "KM 539+000 - 540+000",
+   "jalur": "B ",
+   "lat": "-7.3932273",
+   "lon": "111.0523572",
+   "bearing": null
+  },
+  {
+   "id": 17,
+   "id_induk": 17,
+   "highway_id": "12",
+   "km": "KM 549+000 - 550+000",
+   "jalur": "B",
+   "lat": "-7.3824369",
+   "lon": "111.1384191",
+   "bearing": null
+  },
+  {
+   "id": 18,
+   "id_induk": 18,
+   "highway_id": "16",
+   "km": "KM 03+000 - 04+000",
+   "jalur": "A",
+   "lat": "-7.2411919",
+   "lon": "112.7127628",
+   "bearing": null
+  },
+  {
+   "id": 19,
+   "id_induk": 19,
+   "highway_id": "16",
+   "km": "KM 09+000 - 10+000",
+   "jalur": "A",
+   "lat": "-7.2913169",
+   "lon": "112.6986113",
+   "bearing": null
+  },
+  {
+   "id": 20,
+   "id_induk": 20,
+   "highway_id": "17",
+   "km": "KM 786+000 - 787+000",
+   "jalur": "B",
+   "lat": "-7.6319098",
+   "lon": "112.8078912",
+   "bearing": null
+  },
+  {
+   "id": 21,
+   "id_induk": 21,
+   "highway_id": "19",
+   "km": "KM 90+000 - 91+000",
+   "jalur": "A",
+   "lat": "-7.9443544",
+   "lon": "112.6847787",
+   "bearing": null
+  },
+  {
+   "id": 22,
+   "id_induk": 22,
+   "highway_id": "24",
+   "km": "KM 05+000 - 06+000",
+   "jalur": "B ",
+   "lat": "3.7226203",
+   "lon": "98.6824603",
+   "bearing": null
+  },
+  {
+   "id": 23,
+   "id_induk": 23,
+   "highway_id": "24",
+   "km": "KM 16+000 - 17+000",
+   "jalur": "B ",
+   "lat": "3.6373136",
+   "lon": "98.7055854",
+   "bearing": null
+  },
+  {
+   "id": 24,
+   "id_induk": 24,
+   "highway_id": "20",
+   "km": "KM 62+000 - 63+000",
+   "jalur": "A",
+   "lat": "3.5334373",
+   "lon": "99.0289075",
+   "bearing": null
+  },
+  {
+   "id": 25,
+   "id_induk": 25,
+   "highway_id": "20",
+   "km": "KM 52+000 - 53+000",
+   "jalur": "B",
+   "lat": "3.5447132",
+   "lon": "98.9437088",
+   "bearing": null
+  },
+  {
+   "id": 26,
+   "id_induk": 26,
+   "highway_id": "25",
+   "km": "KM 05+000 - 06+000",
+   "jalur": "A",
+   "lat": "1.4524777",
+   "lon": "124.9325053",
+   "bearing": null
+  },
+  {
+   "id": 27,
+   "id_induk": 27,
+   "highway_id": "21",
+   "km": "KM 38+000 - 39+000",
+   "jalur": "B ",
+   "lat": "-0.9498815",
+   "lon": "117.0084311",
+   "bearing": null
+  },
+  {
+   "id": 28,
+   "id_induk": 28,
+   "highway_id": "22",
+   "km": "KM 23+000 - 24+000",
+   "jalur": "A",
+   "lat": "-6.2234292",
+   "lon": "106.5934995",
+   "bearing": null
+  },
+  {
+   "id": 29,
+   "id_induk": 29,
+   "highway_id": "3",
+   "km": "KM 29+000 - 30+000",
+   "jalur": "A",
+   "lat": "-6.5001106",
+   "lon": "106.8677217",
+   "bearing": null
+  },
+  {
+   "id": 30,
+   "id_induk": 30,
+   "highway_id": "3",
+   "km": "KM 33+000 - 34+000",
+   "jalur": "A",
+   "lat": "-6.5326916",
+   "lon": "106.8525711",
+   "bearing": null
+  },
+  {
+   "id": 31,
+   "id_induk": 31,
+   "highway_id": "3",
+   "km": "KM 40+000 - 41+000",
+   "jalur": "A",
+   "lat": "-6.5959110",
+   "lon": "106.8267460",
+   "bearing": null
+  },
+  {
+   "id": 32,
+   "id_induk": 32,
+   "highway_id": "3",
+   "km": "KM 24+000 - 25+000",
+   "jalur": "B ",
+   "lat": "-6.4590859",
+   "lon": "106.8857895",
+   "bearing": null
+  },
+  {
+   "id": 33,
+   "id_induk": 33,
+   "highway_id": "3",
+   "km": "KM 41+000 - 42+000",
+   "jalur": "B",
+   "lat": "-6.6035067",
+   "lon": "106.8313060",
+   "bearing": null
+  },
+  {
+   "id": 34,
+   "id_induk": 34,
+   "highway_id": "2",
+   "km": "KM 100+000 - 101+000",
+   "jalur": "A",
+   "lat": "-6.7108780",
+   "lon": "107.4318447",
+   "bearing": null
+  },
+  {
+   "id": 35,
+   "id_induk": 35,
+   "highway_id": "2",
+   "km": "KM 91+000 - 92+000",
+   "jalur": "B",
+   "lat": "-6.6351959",
+   "lon": "107.4249604",
+   "bearing": null
+  },
+  {
+   "id": 36,
+   "id_induk": 36,
+   "highway_id": "2",
+   "km": "KM 125+000 - 126+000",
+   "jalur": "B ",
+   "lat": "-6.8852433",
+   "lon": "107.5202930",
+   "bearing": null
+  },
+  {
+   "id": 37,
+   "id_induk": 37,
+   "highway_id": "1",
+   "km": "KM 48+000 - 49+000",
+   "jalur": "A",
+   "lat": "-6.3495258",
+   "lon": "107.2816982",
+   "bearing": "272.9"
+  },
+  {
+   "id": 38,
+   "id_induk": 38,
+   "highway_id": "1",
+   "km": "KM 68+000 - 69+000",
+   "jalur": "A",
+   "lat": "-6.4259424",
+   "lon": "107.4328097",
+   "bearing": "291.1"
+  },
+  {
+   "id": 39,
+   "id_induk": 39,
+   "highway_id": "1",
+   "km": "KM 31+000 - 32+000",
+   "jalur": "B",
+   "lat": "-6.3152113",
+   "lon": "107.1402935",
+   "bearing": "119.4"
+  },
+  {
+   "id": 40,
+   "id_induk": 40,
+   "highway_id": "9",
+   "km": "KM 353+000 - 354+000",
+   "jalur": "B",
+   "lat": "-6.9156284",
+   "lon": "109.7963679",
+   "bearing": null
+  },
+  {
+   "id": 41,
+   "id_induk": 41,
+   "highway_id": "11",
+   "km": "KM 481+000 - 482+000",
+   "jalur": "A",
+   "lat": "-7.5134669",
+   "lon": "110.6218150",
+   "bearing": null
+  },
+  {
+   "id": 42,
+   "id_induk": 42,
+   "highway_id": "11",
+   "km": "KM 452+000 - 453+000",
+   "jalur": "B ",
+   "lat": "-7.3037101",
+   "lon": "110.5085699",
+   "bearing": null
+  },
+  {
+   "id": 43,
+   "id_induk": 43,
+   "highway_id": "13",
+   "km": "KM 592+000 - 593+000",
+   "jalur": "A",
+   "lat": "-7.5172076",
+   "lon": "111.4715895",
+   "bearing": null
+  },
+  {
+   "id": 44,
+   "id_induk": 44,
+   "highway_id": "13",
+   "km": "KM 644+000 - 645+000",
+   "jalur": "B",
+   "lat": "-7.5605339",
+   "lon": "111.9072418",
+   "bearing": null
+  },
+  {
+   "id": 45,
+   "id_induk": 45,
+   "highway_id": "13",
+   "km": "KM 645+000 - 646+000",
+   "jalur": "B",
+   "lat": "-7.5657121",
+   "lon": "111.9142133",
+   "bearing": null
+  },
+  {
+   "id": 46,
+   "id_induk": 46,
+   "highway_id": "27",
+   "km": "KM 734+000 - 735+000",
+   "jalur": "A",
+   "lat": "-7.3552583",
+   "lon": "112.6270897",
+   "bearing": null
+  },
+  {
+   "id": 47,
+   "id_induk": 47,
+   "highway_id": "16",
+   "km": "KM 11+000 - 12+000",
+   "jalur": "A",
+   "lat": "-7.3079876",
+   "lon": "112.7058899",
+   "bearing": null
+  },
+  {
+   "id": 48,
+   "id_induk": 48,
+   "highway_id": "24",
+   "km": "KM 21+000 - 22+000",
+   "jalur": "B",
+   "lat": "3.5993733",
+   "lon": "98.7237712",
+   "bearing": null
+  },
+  {
+   "id": 49,
+   "id_induk": 49,
+   "highway_id": "20",
+   "km": "KM 69+000 - 70+000",
+   "jalur": "B",
+   "lat": "3.5051176",
+   "lon": "99.0846984",
+   "bearing": null
+  },
+  {
+   "id": 50,
+   "id_induk": 50,
+   "highway_id": "25",
+   "km": "KM 16+000 - 17+000 ",
+   "jalur": "A",
+   "lat": "1.4073128",
+   "lon": "125.0224585",
+   "bearing": null
+  },
+  {
+   "id": 57,
+   "id_induk": 57,
+   "highway_id": "13",
+   "km": "KM 649+000 - 650+000",
+   "jalur": "A",
+   "lat": "-7.58909",
+   "lon": "111.9394",
+   "bearing": null
+  },
+  {
+   "id": 58,
+   "id_induk": 58,
+   "highway_id": "22",
+   "km": "KM 18+000 - 19+000",
+   "jalur": "A",
+   "lat": "-6.22202",
+   "lon": "106.63871",
+   "bearing": null
+  },
+  {
+   "id": 59,
+   "id_induk": 59,
+   "highway_id": "3",
+   "km": "KM 43+000 - 44+000",
+   "jalur": "A",
+   "lat": "-6.61886",
+   "lon": "106.83396",
+   "bearing": null
+  },
+  {
+   "id": 60,
+   "id_induk": 60,
+   "highway_id": "3",
+   "km": "KM 24+000 - 25+000",
+   "jalur": "B",
+   "lat": "-6.45867",
+   "lon": "106.88604",
+   "bearing": null
+  },
+  {
+   "id": 61,
+   "id_induk": 61,
+   "highway_id": "3",
+   "km": "KM 41+000 - 42+000",
+   "jalur": "B",
+   "lat": "-6.60349",
+   "lon": "106.83123",
+   "bearing": null
+  },
+  {
+   "id": 62,
+   "id_induk": 62,
+   "highway_id": "5",
+   "km": "KM 197+000 - 198+000",
+   "jalur": "B",
+   "lat": "-6.71169",
+   "lon": "108.50047",
+   "bearing": null
+  },
+  {
+   "id": 63,
+   "id_induk": 63,
+   "highway_id": "12",
+   "km": "KM 533+000 - 534+000",
+   "jalur": "A",
+   "lat": "-7.40288",
+   "lon": "110.99856",
+   "bearing": null
+  },
+  {
+   "id": 64,
+   "id_induk": 64,
+   "highway_id": "12",
+   "km": "KM 543+000 - 544+000",
+   "jalur": "A",
+   "lat": "-7.39047",
+   "lon": "111.08608",
+   "bearing": null
+  },
+  {
+   "id": 65,
+   "id_induk": 65,
+   "highway_id": "12",
+   "km": "KM 557+000 - 558+000",
+   "jalur": "B",
+   "lat": "-7.3885 ",
+   "lon": "111.22001",
+   "bearing": null
+  },
+  {
+   "id": 66,
+   "id_induk": 66,
+   "highway_id": "12",
+   "km": "KM 580+000 - 581+000",
+   "jalur": "B",
+   "lat": "-7.42366",
+   "lon": "111.4189",
+   "bearing": null
+  },
+  {
+   "id": 67,
+   "id_induk": 67,
+   "highway_id": "16",
+   "km": "KM 756+000 - 757+000",
+   "jalur": "A",
+   "lat": "-7.44431",
+   "lon": "112.69745",
+   "bearing": null
+  },
+  {
+   "id": 68,
+   "id_induk": 68,
+   "highway_id": "16",
+   "km": "KM 15+000 - 16+000",
+   "jalur": "B",
+   "lat": "-7.33607",
+   "lon": "112.71377",
+   "bearing": null
+  },
+  {
+   "id": 69,
+   "id_induk": 69,
+   "highway_id": "16",
+   "km": "KM 770+000 - 771+000",
+   "jalur": "B",
+   "lat": "-7.55558",
+   "lon": "112.69938",
+   "bearing": null
+  },
+  {
+   "id": 70,
+   "id_induk": 70,
+   "highway_id": "17",
+   "km": "KM 792+000 - 793+000",
+   "jalur": "A",
+   "lat": "-7.65245",
+   "lon": "112.84947",
+   "bearing": null
+  }
+ ]
+}

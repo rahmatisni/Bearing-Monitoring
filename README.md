@@ -1,10 +1,33 @@
 # Peta POI Jalan Tol — Node.js v2
 
+## Sumber data (renewal dari API)
+
+| Kategori | Sumber |
+| --- | --- |
+| Event lalin | `POST {TRAVOY_API_BASE}/info_lalin_region` (form `id_user`) |
+| Rest area | `POST {TRAVOY_API_BASE}/restarea` (form `token`) |
+| Blackspot | `POST {TRAVOY_API_BASE}/blackspot` (form `token`) |
+| Gerbang | `data/gerbang.json` (belum ada API) |
+
+Semua request API memakai header `Authorization: Bearer {TRAVOY_TOKEN}`. Token dan id_user dibaca dari `.env` (lihat `.env.example`), tidak pernah dikirim ke browser, dan `.env` tidak disajikan oleh server.
+
+- Hasil API disimpan di memori server selama `CACHE_TTL_SECONDS` (default 60 detik). Tombol **Muat ulang** selalu mengambil ulang dari API (`/api/pois?refresh=1`).
+- Jika satu API gagal, kategori lain tetap tampil. Jika sebelumnya sudah pernah berhasil, data terakhir dipakai dan ditandai "data lama".
+- Response rest area / blackspot boleh berupa array langsung atau objek dengan array di `data` / `results` / `rows`. Response dengan `status: false` dianggap gagal.
+- `TRAVOY_OFFLINE=1` membaca `samples/*.json` tanpa memanggil API, untuk uji lokal. Sampel event (`info_lalin_region.json`) adalah response asli; sampel rest area dan blackspot disusun dari data lama, sebaiknya diganti dengan response asli:
+
+```bash
+set -a; . ./.env; set +a
+curl -s -X POST "$TRAVOY_API_BASE/restarea" -H "Authorization: Bearer $TRAVOY_TOKEN" --data-urlencode "token=$TRAVOY_TOKEN" > samples/restarea.json
+curl -s -X POST "$TRAVOY_API_BASE/blackspot" -H "Authorization: Bearer $TRAVOY_TOKEN" --data-urlencode "token=$TRAVOY_TOKEN" > samples/blackspot.json
+curl -s -X POST "$TRAVOY_API_BASE/info_lalin_region" -H "Authorization: Bearer $TRAVOY_TOKEN" --data-urlencode "id_user=$TRAVOY_ID_USER" > samples/info_lalin_region.json
+```
+
 ## Event lalin + arah mata angin
 
-`data/event-lalin.json` dibaca sebagai POI **Event lalin** dengan tiga ikon: **gangguan lalin** (oranye, mobil + tanda seru), **rekayasa lalin** (ungu, panah bercabang), dan **pemeliharaan** (cokelat-kuning, kerucut). Isi file boleh berupa response info lalin (`data_kejadian`) atau `event_lalin.json` mentah (`data`). Hanya event aktif (`id_status` 2) yang ditampilkan.
+Response `/info_lalin_region` ditampilkan sebagai POI **Event lalin** dengan tiga ikon: **gangguan lalin** (oranye, mobil + tanda seru), **rekayasa lalin** (ungu, panah bercabang), dan **pemeliharaan** (cokelat-kuning, kerucut). Format yang diterima: response info lalin (`data_kejadian`) atau `event_lalin.json` mentah (`data`). Hanya event aktif (`id_status` 2) yang ditampilkan.
 
-Di samping setiap ikon event ada tag arah mata angin dari kolom `bearing` (ruas × jalur): panah diputar sesuai bearing dan peta selalu menghadap utara, jadi arah panah sama dengan tampilan peta. Zoom < 11 menampilkan singkatan (U, TL, T, TG, S, BD, B, BL); mulai zoom 11 nama lengkap dan derajat. Jika JSON tidak memuat kolom `bearing` (misalnya `event_lalin.json` mentah), bearing diambil dari tabel ruas × jalur di `bearing-ruas.js` (salinan tabel di controller). Ruas yang tidak ada di tabel diberi tag `?`. Pilih **Event lalin saja** pada Sumber data untuk menyembunyikan POI lain (endpoint `/api/pois?dataset=event`). Ganti isi `data/event-lalin.json` lalu klik **Muat ulang** untuk data terbaru.
+Di samping setiap ikon event ada tag arah mata angin dari kolom `bearing` (ruas × jalur): panah diputar sesuai bearing dan peta selalu menghadap utara, jadi arah panah sama dengan tampilan peta. Zoom < 11 menampilkan singkatan (U, TL, T, TG, S, BD, B, BL); mulai zoom 11 nama lengkap dan derajat. Jika JSON tidak memuat kolom `bearing` (misalnya `event_lalin.json` mentah), bearing diambil dari tabel ruas × jalur di `bearing-ruas.js` (salinan tabel di controller). Ruas yang tidak ada di tabel diberi tag `?`. Pilih **Event lalin saja** pada Sumber data untuk menyembunyikan POI lain (endpoint `/api/pois?dataset=event`).
 
 Peta dengan ikon berbeda untuk **gerbang (biru, palang tol)**, **rest area (hijau, cangkir)**, dan **blackspot (merah, segitiga peringatan)**. Ikon SVG dibuat di dalam aplikasi, tanpa file gambar eksternal atau font ikon.
 
@@ -14,51 +37,15 @@ Gunakan Node.js 20 atau lebih baru. Tidak memerlukan `npm install`.
 
 ```bash
 cd peta-poi-node
+cp .env.example .env   # lalu isi TRAVOY_TOKEN dan TRAVOY_ID_USER
 npm start
 ```
 
 Buka http://localhost:3000. Browser membutuhkan internet untuk Leaflet dan peta OpenStreetMap.
 
-## Data terbaru
+## Format gerbang
 
-Aplikasi membaca tiga file secara terpisah:
-
-| File | Jenis POI / ikon |
-| --- | --- |
-| `data/gerbang.json` | Gerbang / palang biru |
-| `data/restarea.json` | Rest area / cangkir hijau |
-| `data/blackspot.json` | Blackspot / peringatan merah |
-
-**Catatan pada unggahan saat ini:** ketiga file berisi data identik. Setiap file memuat gabungan 159 rest area, 374 gerbang, dan 64 blackspot (597 baris). Aplikasi mendeteksi salinan identik, membacanya satu kali, dan mengenali kategori melalui struktur tiap baris. Hasilnya: **158 rest area, 371 gerbang, dan 64 blackspot** dapat dipetakan. Empat baris berkoordinat tidak valid dilewati. Terdapat 582 koordinat unik.
-
-Aturan kategori:
-
-- Kolom `nama_gerbang` / `id_gerbang` → gerbang; koordinat `latitude_asal`, `longitude_asal`.
-- Kolom `km` dan `jalur` / `id_induk` → blackspot; koordinat `lat`, `lon`; nama diambil dari `km`.
-- Kolom `id_realtime` dan `name` → rest area; koordinat `latitude`, `longitude`.
-- Format generik yang tidak memiliki penanda tersebut mengikuti jenis dari nama file.
-
-Nama file boleh tetap sama seperti unggahan; file gabungan tetap didukung. Jika nanti masing-masing file berisi jenis POI terpisah, aplikasi juga tetap membacanya. Penanda duplikat pada panel menjelaskan file yang tidak dihitung ulang.
-
-Bentuk yang didukung untuk data baru:
-
-```json
-[
-  {
-    "id": 1,
-    "name": "Nama POI",
-    "latitude": "-6.2",
-    "longitude": "107.0",
-    "highway_id": 1,
-    "route": "A",
-    "bearing": 108
-  }
-]
-```
-
-Skema lama (`nama_gerbang`, `latitude_asal`, `longitude_asal`, `id_gerbang`, `id_ruas`) juga didukung. Isi JSON harus berupa array. Jika satu file gagal dibaca, kategori lain tetap dimuat dan peringatan ditampilkan.
-
-Ganti isi file di folder `data`, kemudian klik **Muat ulang**. Tidak perlu restart server. File sumber dibaca ulang setiap request. Endpoint baru hanya mengirim kolom yang diperlukan peta; token dan kolom internal lainnya tidak dikirim ke browser.
+`data/gerbang.json` berisi baris gerbang (`nama_gerbang`, `id_gerbang`, `latitude_asal`, `longitude_asal`, `id_ruas`, `bearing`). Hanya baris berstruktur gerbang yang dipakai. Ganti isi file lalu klik **Muat ulang**; tidak perlu restart. Endpoint hanya mengirim kolom yang diperlukan peta; token dan kolom internal lain tidak dikirim ke browser.
 
 ## Peta dan filter
 
@@ -73,7 +60,7 @@ Ganti isi file di folder `data`, kemudian klik **Muat ulang**. Tidak perlu resta
 
 ## Sumber bearing dan mode sebelumnya
 
-**Tiga JSON terbaru** adalah mode default. Bearing dibaca dari kolom `bearing` pada masing-masing file, tanpa perhitungan rute baru. Panah ditampilkan pada koordinat POI dan bukan klaim posisi 500 m sebelum tiba.
+**Event lalin + POI jalan tol** adalah mode default. Bearing dibaca dari kolom `bearing` pada data, tanpa perhitungan rute baru. Panah ditampilkan pada koordinat POI dan bukan klaim posisi 500 m sebelum tiba.
 
 Pilih **Gerbang · simulasi 500 m sebelumnya** untuk membuka dataset sebelumnya dari `data/Untitled.json`. Panah berada pada checkpoint simulasi 500 m, dan popup menyediakan tombol untuk menampilkan lintasan terakhir. Simulasi sebelumnya tidak otomatis dipindahkan ke POI baru hanya karena ID/nama mirip. Data multi-pendekatan tetap didukung.
 
@@ -82,7 +69,8 @@ Bila suatu file sudah memiliki `bearing_simulations`, posisi dan lintasan simula
 ## Endpoint
 
 - `/`: aplikasi.
-- `/api/pois`: tiga kategori terbaru, statistik validasi, serta peringatan duplikat.
+- `/api/pois`: event lalin, gerbang, rest area, blackspot, statistik sumber dan peringatan. Tambah `&refresh=1` untuk melewati cache API.
+- `/api/pois?dataset=event`: event lalin saja.
 - `/api/pois?dataset=legacy`: data gerbang simulasi sebelumnya dalam format normalisasi yang sama.
 - `/api/poi`: endpoint kompatibilitas yang mengembalikan dataset gerbang lama sebagaimana versi sebelumnya.
 - `/health`: status proses server.
@@ -106,4 +94,3 @@ $env:HOST="0.0.0.0"
 $env:PORT="3000"
 npm start
 ```
-# Bearing-Monitoring

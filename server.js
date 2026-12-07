@@ -3,12 +3,13 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import {loadPois} from './poi-data.js';
+import { loadEnvFile } from './env.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const defaultData = path.join(root, 'data', 'Untitled.json');
 
 // Exported so integration tests can use a temporary data file and random port.
-export function createServer({ dataPath = defaultData, dataDirectory = path.join(root, 'data') } = {}) {
+export function createServer({ dataPath = defaultData, dataDirectory = path.join(root, 'data'), fetchImpl, env } = {}) {
   return http.createServer(async (req, res) => {
     const send = (status, type, body) => {
       res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
@@ -23,7 +24,7 @@ export function createServer({ dataPath = defaultData, dataDirectory = path.join
       const pathname = url.pathname;
       if (pathname === '/api/pois') {
         const dataset = url.searchParams.get('dataset');
-        const payload = await loadPois(dataDirectory, {legacy:dataset==='legacy',eventsOnly:dataset==='event',events:true,legacyPath:dataPath});
+        const payload = await loadPois(dataDirectory, {legacy:dataset==='legacy',eventsOnly:dataset==='event',events:true,legacyPath:dataPath,refresh:url.searchParams.get('refresh')==='1',fetchImpl,env});
         return send(payload.validSources ? 200 : 503, 'application/json; charset=utf-8', JSON.stringify(payload));
       }
       if (pathname === '/app.js' || pathname === '/app.css') {
@@ -49,7 +50,9 @@ export function createServer({ dataPath = defaultData, dataDirectory = path.join
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const port = Number(process.env.PORT || 3005);
+  // Baca .env (TRAVOY_TOKEN, TRAVOY_ID_USER, ...). Variabel yang sudah di-set di environment tidak ditimpa.
+  try { loadEnvFile(path.join(root, '.env')); } catch (error) { console.warn('.env tidak dibaca:', error.message); }
+  const port = Number(process.env.PORT || 3000);
   const host = process.env.HOST || '127.0.0.1';
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT harus antara 1 dan 65535');
   const server = createServer();

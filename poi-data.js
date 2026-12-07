@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
 import { bearingFor } from './bearing-ruas.js';
+import { loadApiSource, extractRows } from './travoy-api.js';
 export const categories = [
  {id:'gerbang',label:'Gerbang',color:'#174eb6',file:'gerbang.json'},
  {id:'restarea',label:'Rest area',color:'#138064',file:'restarea.json'},
@@ -17,13 +17,13 @@ function simulations(rows){if(!Array.isArray(rows))return [];return rows.flatMap
  const geometry=(Array.isArray(a.geometry_last_500m)?a.geometry_last_500m:[]).flatMap(c=>{if(!Array.isArray(c))return [];const p=point(c[1],c[0]);return p?[[p.lat,p.lng]]:[];});
  return [{...p,bearing:b,road:scalar(a.road_name),snapMeters:Number.isFinite(number(a.destination_snap_m))?number(a.destination_snap_m):null,geometry}];
 });}
-export function normalize(rows,category,source){
+export function normalize(rows,category,source,{force=false}={}){
  if(!Array.isArray(rows))throw new Error('Format JSON harus berupa array');
  let invalid=0;const pois=[];
  for(const [index,r] of rows.entries()){
   const p=point(r?.latitude??r?.latitude_asal??r?.lat,r?.longitude??r?.longitude_asal??r?.lon);
   if(!p){invalid++;continue;}
-  const detected=(r.nama_gerbang!==undefined||r.id_gerbang!==undefined)?'gerbang':(r.km!==undefined&&(r.jalur!==undefined||r.id_induk!==undefined))?'blackspot':(r.id_realtime!==undefined&&r.name!==undefined)?'restarea':category;
+  const detected=force?category:(r.nama_gerbang!==undefined||r.id_gerbang!==undefined)?'gerbang':(r.km!==undefined&&(r.jalur!==undefined||r.id_induk!==undefined))?'blackspot':(r.id_realtime!==undefined&&r.name!==undefined)?'restarea':category;
   // Explicit allowlist: internal tokens and arbitrary source fields are not sent to the browser.
   pois.push({key:`${source}:${detected}:${index}`,id:scalar(r.id??r.id_gerbang??index),category:detected,source,name:scalar(r.name??r.nama_gerbang??r.nama??r.km??`${detected} ${index+1}`),...p,route:scalar(r.route??r.jalur??r.arah_tujuan),highway:scalar(r.highway_id??r.id_ruas),highwayName:scalar(r.nama_ruas),active:r.aktif===undefined?null:scalar(r.aktif),bearing:bearing(r.bearing),simulations:simulations(r.bearing_simulations),simulationStatus:scalar(r.bearing_status)});
  }
@@ -32,7 +32,6 @@ export function normalize(rows,category,source){
 // ---------------------------------------------------------------------------
 // Event lalin (response info lalin: data_kejadian, atau event_lalin.json: data)
 // ---------------------------------------------------------------------------
-export const EVENT_FILE='event-lalin.json';
 export const eventTypes=[
  {id:'gangguan_lalin',label:'Gangguan lalin',color:'#e8590c'},
  {id:'rekayasa_lalin',label:'Rekayasa lalin',color:'#7b3fe4'},
@@ -47,8 +46,10 @@ function waktuText(r,type){
  const m=raw.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
  return m?`${Number(m[3])} ${BULAN[Number(m[2])-1]} ${m[1]}, ${m[4]}:${m[5]} WIB`:raw;
 }
-export function normalizeEvents(json,source=EVENT_FILE){
+export function normalizeEvents(json,source='event'){
+ if(json?.status===false||json?.status===0)throw new Error(`API mengembalikan status gagal${json.message?': '+json.message:''}`);
  const root=json?.data_kejadian??json?.data??json;
+ // infoLalinreg mengirim data_kejadian: [] saat error di backend.
  if(!root||typeof root!=='object'||Array.isArray(root))throw new Error('Format event lalin harus objek berisi gangguan_lalin, rekayasa_lalin, pemeliharaan');
  let total=0,invalid=0,inactive=0;const pois=[];
  for(const {id:type,label} of eventTypes){
@@ -71,33 +72,39 @@ export function normalizeEvents(json,source=EVENT_FILE){
  }
  return {pois,total,valid:pois.length,invalid,inactive};
 }
-function canonical(x){if(Array.isArray(x))return x.map(canonical);if(x&&typeof x==='object')return Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])]));return x;}
-export async function loadPois(directory,{legacy=false,legacyPath,events=false,eventsOnly=false}={}){
- const sources=eventsOnly?[]:legacy?[{...categories[0],file:'Untitled.json'}]:categories;
- const results=await Promise.allSettled(sources.map(async c=>{
-  const json=JSON.parse(await readFile(legacy&&legacyPath?legacyPath:path.join(directory,c.file),'utf8'));
-  return {category:c.id,file:c.file,...normalize(json,c.id,c.file),fingerprint:createHash('sha256').update(JSON.stringify(canonical(json))).digest('hex')};
- }));
- const warnings=[],stats=[],pois=[],fingerprints=new Map();
- results.forEach((r,i)=>{
-  const c=sources[i];
-  if(r.status==='rejected'){warnings.push(`${c.file} gagal dibaca. Periksa keberadaan file dan format array JSON.`);stats.push({category:c.id,file:c.file,total:0,valid:0,invalid:0,error:true});return;}
-  const {fingerprint,pois:items,...s}=r.value;
-  if(fingerprints.has(fingerprint)){s.duplicateOf=fingerprints.get(fingerprint)[0];}else{fingerprints.set(fingerprint,[]);pois.push(...items);}
-  stats.push(s);fingerprints.get(fingerprint).push(c.file);
- });
- for(const files of fingerprints.values())if(files.length>1)warnings.push(`Isi ${files.join(', ')} identik. Salinan identik dimuat satu kali; jenis POI dikenali dari struktur setiap baris.`);
- if(!legacy&&!eventsOnly)warnings.push('Bearing pada POI berasal dari JSON. Panah 500 m hanya tersedia jika data memuat hasil simulasi.');
- if(!legacy&&(events||eventsOnly)){
-  try{
-   const {pois:items,...s}=normalizeEvents(JSON.parse(await readFile(path.join(directory,EVENT_FILE),'utf8')));
-   pois.push(...items);stats.push({category:'event',file:EVENT_FILE,...s});
-   if(s.inactive)warnings.push(`${s.inactive} event dengan status selain aktif (id_status 2) tidak ditampilkan.`);
-  }catch{
-   warnings.push(`${EVENT_FILE} gagal dibaca. Pastikan file berisi data_kejadian / data dengan gangguan_lalin, rekayasa_lalin, pemeliharaan.`);
-   stats.push({category:'event',file:EVENT_FILE,total:0,valid:0,invalid:0,error:true});
-  }
+// ---------------------------------------------------------------------------
+// Sumber data: gerbang dari file, rest area / blackspot / event lalin dari API
+// ---------------------------------------------------------------------------
+const jam=iso=>iso?new Date(iso).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',second:'2-digit'})+' WIB':'';
+export async function loadPois(directory,{legacy=false,legacyPath,events=false,eventsOnly=false,refresh=false,fetchImpl,env}={}){
+ const warnings=[],stats=[],pois=[];
+ if(legacy){
+  try{const r=normalize(JSON.parse(await readFile(legacyPath??path.join(directory,'Untitled.json'),'utf8')),'gerbang','Untitled.json');pois.push(...r.pois);const {pois:_,...s}=r;stats.push({category:'gerbang',file:'Untitled.json',...s});}
+  catch{warnings.push('Untitled.json gagal dibaca. Periksa keberadaan file dan format array JSON.');stats.push({category:'gerbang',file:'Untitled.json',total:0,valid:0,invalid:0,error:true});}
+  return {dataset:'legacy',categories,eventTypes,stats,warnings,pois,validSources:stats.filter(s=>!s.error).length};
  }
- const validSources=stats.filter(s=>!s.error).length;
- return {dataset:legacy?'legacy':eventsOnly?'event':'latest',categories,eventTypes,stats,warnings,pois,validSources};
+ const jobs=[];
+ if(!eventsOnly){
+  // Belum ada API gerbang: tetap dari data/gerbang.json, hanya baris berstruktur gerbang.
+  jobs.push(['gerbang',async()=>{
+   const r=normalize(JSON.parse(await readFile(path.join(directory,'gerbang.json'),'utf8')),'gerbang','gerbang.json');
+   const items=r.pois.filter(p=>p.category==='gerbang');
+   return {pois:items,total:r.total,valid:items.length,invalid:r.invalid,file:'gerbang.json'};
+  },'gerbang.json']);
+  for(const c of ['restarea','blackspot'])jobs.push([c,()=>loadApiSource(c,json=>normalize(extractRows(json),c,c,{force:true}),{refresh,fetchImpl,env}),c]);
+ }
+ if(events||eventsOnly)jobs.push(['event',()=>loadApiSource('event',json=>normalizeEvents(json),{refresh,fetchImpl,env}),'event']);
+ const results=await Promise.allSettled(jobs.map(([,run])=>run()));
+ results.forEach((r,i)=>{
+  const [category,,fallbackFile]=jobs[i];
+  if(r.status==='rejected'){
+   warnings.push(`${r.reason?.label??fallbackFile} gagal dimuat: ${r.reason?.message??'error'}. Kategori lain tetap ditampilkan.`);
+   stats.push({category,file:r.reason?.label??fallbackFile,total:0,valid:0,invalid:0,error:true});return;
+  }
+  const {pois:items,...s}=r.value;pois.push(...items);stats.push({category,...s});
+  if(s.mode==='stale')warnings.push(`${s.file} gagal diperbarui (${s.error}); memakai data terakhir pukul ${jam(s.updatedAt)}.`);
+  if(s.mode==='sampel')warnings.push(`Mode sampel (TRAVOY_OFFLINE=1): ${s.file} dibaca dari file, bukan API.`);
+  if(s.inactive)warnings.push(`${s.inactive} event dengan status selain aktif (id_status 2) tidak ditampilkan.`);
+ });
+ return {dataset:eventsOnly?'event':'latest',categories,eventTypes,stats,warnings,pois,validSources:stats.filter(s=>!s.error).length,updatedAt:new Date().toISOString()};
 }
