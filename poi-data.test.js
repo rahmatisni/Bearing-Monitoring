@@ -157,3 +157,24 @@ test('.env: parse KEY=VALUE, kutip, komentar, tidak menimpa env yang sudah ada',
  assert.deepEqual(env,{PORT:'4000',TRAVOY_ID_USER:'199794'});
  assert.equal(loadEnvFile(path.join(dir,'tidak-ada.env'),{}),false);
 });
+
+test('speech: dari API jika ada, selain itu buildSpeechMessage (sama dengan output API)',async()=>{
+ const api=JSON.parse(await sample('info_lalin_region.json'));
+ const fromApi=normalizeEvents(api);assert(fromApi.pois.every(p=>p.event.speechSource==='api'&&p.event.speech.includes('{distance}')));
+ // buang field speech: hasil buildSpeechMessage harus identik dengan speech dari API
+ const stripped=JSON.parse(JSON.stringify(api));for(const items of Object.values(stripped.data_kejadian))for(const i of items)delete i.speech;
+ const rebuilt=normalizeEvents(stripped);
+ assert.deepEqual(rebuilt.pois.map(p=>p.event.speech),fromApi.pois.map(p=>p.event.speech));
+ assert(rebuilt.pois.every(p=>p.event.speechSource==='dibuat'));
+ const raw=normalizeEvents(JSON.parse(await sample('event_lalin-raw.json')));
+ assert.equal(raw.pois.find(p=>p.id==='135948').event.speech,'Dalam {distance} menuju Bandung terdapat Kendaraan Gangguan. Gunakan lajur kanan.');
+});
+
+test('app.js: handler UI tidak tertutup komentar // di baris yang sama',async()=>{
+ const lines=(await readFile(path.join(here,'public','app.js'),'utf8')).split('\n');
+ for(const handler of ["$('dataset').onchange","$('fit').onclick","$('reload').onclick","$('categories').onchange","map.on('popupclose'"]){
+  const line=lines.find(l=>l.includes(handler));assert(line,`${handler} tidak ditemukan`);
+  const before=line.slice(0,line.indexOf(handler)).replace(/https?:\/\//g,'');
+  assert(!before.includes('//'),`${handler} berada setelah komentar //`);
+ }
+});

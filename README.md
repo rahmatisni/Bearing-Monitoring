@@ -31,6 +31,10 @@ Di samping setiap ikon event ada tag arah mata angin dari kolom `bearing` (ruas 
 
 Peta dengan ikon berbeda untuk **gerbang (biru, palang tol)**, **rest area (hijau, cangkir)**, dan **blackspot (merah, segitiga peringatan)**. Ikon SVG dibuat di dalam aplikasi, tanpa file gambar eksternal atau font ikon.
 
+## Text to speech di popup event
+
+Popup event menampilkan teks **speech** dan tombol **Putar suara** (Web Speech API browser, `id-ID`). `{distance}` diganti jarak pilihan di popup (200 m, 500 m, 1 km, 2 km; default 500 meter). Teks diambil dari field `speech` response API; jika data tidak membawanya (mis. `event_lalin.json` mentah), teks dibuat dengan `speech.js`, salinan `buildSpeechMessage` di controller (hasilnya identik dengan output API). Klik lagi untuk berhenti; suara juga berhenti saat popup ditutup. Kualitas suara bergantung pada suara bahasa Indonesia yang terpasang di browser/OS (Chrome dan Edge biasanya punya).
+
 ## Menjalankan
 
 Gunakan Node.js 20 atau lebih baru. Tidak memerlukan `npm install`.

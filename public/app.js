@@ -24,6 +24,41 @@ function compassTag(p){
  const [nama,singkat]=arah(p.bearing);
  return `<span class="compass-tag" style="--c:${defs[p.category].color}" title="Jalur ${esc(p.route||'—')}: ${nama} (${p.bearing}°)">${miniArrow(p.bearing)}<b class="abbr">${singkat}</b><span class="full">${nama}</span><small class="full">${p.bearing}°</small></span>`;
 }
+// ---------------------------------------------------------------------------
+// Text to speech (Web Speech API browser). {distance} diganti jarak pilihan, seperti di aplikasi.
+// ---------------------------------------------------------------------------
+const TTS_DISTANCES=[200,500,1000,2000];
+const jarakText=m=>m<1000?`${m} meter`:`${(m/1000).toLocaleString('id-ID')} kilometer`;
+const speechText=(template,meters)=>String(template||'').replace(/\{distance\}/g,jarakText(meters));
+const ttsSupported='speechSynthesis' in window&&'SpeechSynthesisUtterance' in window;
+let ttsVoice=null,ttsButton=null;
+function pickVoice(){if(!ttsSupported)return;const voices=speechSynthesis.getVoices();ttsVoice=voices.find(v=>/^id([-_]|$)/i.test(v.lang))||null;}
+if(ttsSupported){pickVoice();speechSynthesis.addEventListener?.('voiceschanged',pickVoice);}
+function stopSpeech(){if(ttsSupported)speechSynthesis.cancel();if(ttsButton){ttsButton.textContent='▶ Putar suara';ttsButton.classList.remove('playing');ttsButton=null;}}
+function speak(text,button){
+ if(ttsButton===button){stopSpeech();return;} // klik lagi = stop
+ stopSpeech();
+ const u=new SpeechSynthesisUtterance(text);u.lang='id-ID';u.rate=1;if(ttsVoice)u.voice=ttsVoice;
+ u.onend=u.onerror=()=>{if(ttsButton===button)stopSpeech();};
+ ttsButton=button;button.textContent='■ Stop';button.classList.add('playing');
+ speechSynthesis.speak(u);
+}
+function ttsBlock(p){
+ const box=document.createElement('div');box.className='tts';
+ const head=document.createElement('div');head.className='tts-head';
+ const title=document.createElement('b');title.textContent='Text to speech';
+ const select=document.createElement('select');select.setAttribute('aria-label','Jarak {distance}');
+ for(const m of TTS_DISTANCES)select.add(new Option(jarakText(m),String(m),m===500,m===500));
+ head.append(title,select);
+ const out=document.createElement('p');out.className='tts-text';
+ const render=()=>{out.textContent=speechText(p.event.speech,Number(select.value));};
+ select.onchange=()=>{if(ttsButton===btn)stopSpeech();render();};render();
+ const btn=document.createElement('button');btn.type='button';btn.className='tts-play';btn.textContent='▶ Putar suara';
+ const note=document.createElement('small');
+ if(!ttsSupported){btn.disabled=true;note.textContent='Browser ini tidak mendukung text to speech.';}
+ else{btn.onclick=()=>{speak(out.textContent,btn);};note.textContent=(p.event.speechSource==='api'?'Teks dari field speech API':'Teks dibuat dengan logika buildSpeechMessage (data tanpa field speech)')+(ttsVoice?` · suara: ${ttsVoice.name}`:' · suara bahasa Indonesia tidak ditemukan, memakai suara bawaan');}
+ box.append(head,out,btn,note);return box;
+}
 function compassDial(b,color){return `<svg class="dial" width="56" height="56" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="25" fill="#f4f7fb" stroke="#c9d6e3"/><text x="28" y="11" text-anchor="middle" font-size="8" font-weight="700" fill="#c92a2a">U</text><text x="49" y="31" text-anchor="middle" font-size="7" fill="#687b90">T</text><text x="28" y="52" text-anchor="middle" font-size="7" fill="#687b90">S</text><text x="7" y="31" text-anchor="middle" font-size="7" fill="#687b90">B</text><g transform="rotate(${b} 28 28)"><path d="M28 12L34 38L28 34L22 38Z" fill="${color}" stroke="white" stroke-width="1.2"/></g></svg>`;}
 for(const [type,def] of Object.entries(defs)){
  const label=document.createElement('label');label.className='cat';label.innerHTML=`<input type="checkbox" value="${type}" checked>${badge(type)}<span>${def.label}</span><span class="cat-count" id="count-${type}">—</span>`;$('categories').append(label);
@@ -36,6 +71,7 @@ if(typeof L==='undefined'){error('Leaﬂet gagal dimuat. Periksa koneksi interne
  const compass=L.control({position:'topright'});compass.onAdd=()=>{const el=L.DomUtil.create('div','compass');el.title='Peta menghadap utara';el.innerHTML=`<svg width="64" height="64" viewBox="0 0 64 64" aria-label="Kompas: peta menghadap utara"><circle cx="32" cy="32" r="29" fill="white" stroke="#c9d6e3"/>${[0,45,90,135,180,225,270,315].map(d=>`<line x1="32" y1="6" x2="32" y2="${d%90?9:11}" stroke="#9fb1c4" transform="rotate(${d} 32 32)"/>`).join('')}<path d="M32 13L37 32H27Z" fill="#c92a2a"/><path d="M32 51L37 32H27Z" fill="#9fb1c4"/><text x="32" y="12" text-anchor="middle" font-size="9" font-weight="800" fill="#c92a2a" dy="-1">U</text><text x="55" y="35" text-anchor="middle" font-size="8" font-weight="700" fill="#19324e">T</text><text x="32" y="60" text-anchor="middle" font-size="8" font-weight="700" fill="#19324e">S</text><text x="9" y="35" text-anchor="middle" font-size="8" font-weight="700" fill="#19324e">B</text></svg>`;return el;};compass.addTo(map);
  // Label arah: singkat (TG) saat zoom jauh, lengkap (Tenggara 130°) mulai zoom 11.
  const syncCompassTags=()=>{map.getContainer().classList.toggle('compass-full',map.getZoom()>=11);map.getContainer().classList.toggle('compass-hidden',!$('showCompass').checked);};
+ map.on('popupclose',stopSpeech);
  map.on('zoomend',syncCompassTags);$('showCompass').onchange=syncCompassTags;syncCompassTags();
  const markers=L.featureGroup().addTo(map),arrows=L.featureGroup().addTo(map),routes=L.featureGroup().addTo(map);
  let all=[],shown=[],groups=[],requestNumber=0;
@@ -56,6 +92,7 @@ if(typeof L==='undefined'){error('Leaﬂet gagal dimuat. Periksa koneksi interne
      (p.bearing!==null?`<div class="popup-compass">${compassDial(p.bearing,c)}<div><b>${arah(p.bearing)[0]}</b> · ${p.bearing}°<br><small>Arah perjalanan jalur ${esc(p.route||'—')}${e.arah?' menuju '+esc(e.arah):''}</small></div></div>`:`<div class="popup-compass none">Bearing belum tersedia untuk ruas/jalur ini.</div>`)+
      `<p>Ruas: ${esc(p.highwayName||'—')}<br>KM: ${esc(e.range||e.km||'—')}<br>Jalur: ${esc(p.route||'—')} · arah ${esc(e.arah||'—')}<br>Lajur: ${esc(e.lajur||'—')}<br>Status: ${esc(e.status||'—')}${e.dampak?'<br>Dampak: '+esc(e.dampak):''}<br>Waktu: ${esc(e.waktu||'—')}</p>`+
      (e.detail?`<p class="detail">${esc(e.detail).replace(/\n/g,'<br>')}</p>`:'');
+    if(p.event.speech)section.querySelector('.popup-compass').after(ttsBlock(p));
     const note=document.createElement('small');note.textContent=`Bearing per ruas × jalur (data blackspot JID)${p.bearingSource==='tabel'?', dihitung dari tabel karena JSON tidak memuat bearing':''}; bukan arah presisi di titik kejadian.`;section.append(note);root.append(section);continue;}
    section.innerHTML=`<div class="popup-title">${badge(p.category)}<div><b>${esc(p.name)}</b><br><small>${defs[p.category].label} · ID ${esc(p.id)}</small></div></div><span class="badge">${esc(p.source)}</span><p>Ruas: ${esc(p.highwayName||p.highway||'—')}<br>Arah / jalur: ${esc(p.route||'—')}<br>Koordinat: ${p.lat.toFixed(7)}, ${p.lng.toFixed(7)}<br>Bearing: <b>${bearingText(p)}</b></p>`;
    const note=document.createElement('small');note.textContent=p.simulations.length?'Bearing hasil simulasi, pada 500 m sebelum titik tiba.':p.simulationStatus?'Belum ada pendekatan terverifikasi.':'Bearing dari file sumber, ditampilkan pada lokasi POI; belum dihitung ulang untuk jarak 500 m.';section.append(note);
@@ -89,7 +126,7 @@ if(typeof L==='undefined'){error('Leaﬂet gagal dimuat. Periksa koneksi interne
    const highways=new Map();for(const p of all)if(p.highway&&(p.highwayName||!highways.has(p.highway)))highways.set(p.highway,p.highwayName||`Ruas ${p.highway}`);options('highway',[...highways].sort((a,b)=>a[1].localeCompare(b[1],'id',{numeric:true})),'Semua ruas');options('route',[...new Set(all.map(p=>p.route).filter(Boolean))].sort().map(v=>[v,v]),'Semua arah');
    render(true);
   }catch(e){if(request!==requestNumber)return;all=[];render();error(e.message);$('mapStatus').textContent='Data gagal dimuat';}finally{if(request===requestNumber)$('reload').disabled=false;}}
- $('reload').onclick=()=>load(true); // paksa ambil ulang dari API, lewati cache server$('dataset').onchange=()=>{ for(const el of $('categories').querySelectorAll('input'))el.checked=true;$('search').value='';$('highway').value='';$('route').value='';$('bearingFilter').value='all';load();};$('fit').onclick=fit;
+ $('reload').onclick=()=>load(true);/* paksa ambil ulang dari API, lewati cache server */$('dataset').onchange=()=>{ for(const el of $('categories').querySelectorAll('input'))el.checked=true;$('search').value='';$('highway').value='';$('route').value='';$('bearingFilter').value='all';load();};$('fit').onclick=fit;
  $('categories').onchange=()=>render(true);for(const id of ['highway','route','bearingFilter'])$(id).onchange=()=>render(true);
  let timer;$('search').oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>render(true),180);};$('showArrows').onchange=()=>render(false);
  map.on('zoomend',()=>{refreshArrows();$('mapStatus').textContent=`${groups.length} lokasi · ${shown.length} POI${$('showArrows').checked&&map.getZoom()<12?' · Perbesar peta untuk melihat panah':''}`;});

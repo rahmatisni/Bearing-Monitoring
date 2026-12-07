@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { bearingFor } from './bearing-ruas.js';
+import { buildSpeechMessage } from './speech.js';
 import { loadApiSource, extractRows } from './travoy-api.js';
 export const categories = [
  {id:'gerbang',label:'Gerbang',color:'#174eb6',file:'gerbang.json'},
@@ -67,7 +68,9 @@ export function normalizeEvents(json,source='event'){
    pois.push({key:`${source}:${type}:${index}`,id:scalar(r.idx??index),category:type,source,name:km?`${jenis} · KM ${km}`:jenis,...p,
     route:text(r.jalur).toUpperCase(),highway:ruas,highwayName:ruas,active:null,bearing:b,bearingSource:fromJson?'json':'tabel',simulations:[],simulationStatus:'',
     event:{jenis,km,arah:text(r.arah),lajur:text(r.lajur),status:text(r.ket_status),dampak:text(r.dampak),range:text(r.range_km_pekerjaan),
-     detail:text(r.detail_kejadian??r.keterangan_detail),waktu:waktuText(r,type)}});
+     detail:text(r.detail_kejadian??r.keterangan_detail),waktu:waktuText(r,type),
+     // Teks TTS dari API (`speech`, berisi {distance}); jika tidak ada, dibuat dengan logika controller.
+     speech:text(r.speech)||buildSpeechMessage(r,type),speechSource:text(r.speech)?'api':'dibuat'}});
   });
  }
  return {pois,total,valid:pois.length,invalid,inactive};
