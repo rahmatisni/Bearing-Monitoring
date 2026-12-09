@@ -64,16 +64,27 @@
   const pin=(ll,text,color)=>L.marker(ll,{icon:L.divIcon({className:'sim-pin',html:`<span style="background:${color}">${text}</span>`,iconSize:[28,28],iconAnchor:[14,14]}),zIndexOffset:2000}).addTo(layer);
   sim.circle=L.circle(g[0],{radius:detectOpts().radius,interactive:false,...circleStyle()}).addTo(layer);
   sim.debug=L.layerGroup().addTo(layer);
+  (route.waypoints||[]).slice(1,-1).forEach((w,i)=>pin(w,String(i+1),'#1a73e8').bindTooltip('Waypoint '+(i+1)));
   pin(g[0],'A','#138064').bindTooltip('Asal');pin(g[g.length-1],'B','#c92a2a').bindTooltip('Tujuan');
   sim.car=L.marker(g[0],{icon:L.divIcon({className:'sim-car',html:'<div class="sim-car-rot"><svg viewBox="0 0 40 40" width="40" height="40"><circle cx="20" cy="20" r="17" fill="#fff" stroke="#0002"/><path d="M20 6L29 31L20 26L11 31Z" fill="#1a73e8" stroke="#0d47a1" stroke-width="1.2" stroke-linejoin="round"/></svg></div>',iconSize:[40,40],iconAnchor:[20,20]}),zIndexOffset:4000,keyboard:false}).addTo(layer).bindTooltip('Kendaraan simulasi');
   map.fitBounds(L.latLngBounds(g),{padding:[60,60]});
   if(!$('simMinutes').dataset.touched)$('simMinutes').value=Math.max(1,Math.round((route.durationS||sim.total/22)/60));
-  const prov={'google-routes':'Google Routes API','google-directions':'Google Directions API',osrm:'OSRM (OpenStreetMap)'}[route.provider]||route.provider;
+  const prov={'google-routes':'Google Routes API','google-directions':'Google Directions API',osrm:'OSRM (OpenStreetMap)',elsewhere:'HP · GPS Mock (elsewhere)'}[route.provider]||route.provider;
   $('simSummary').innerHTML=`<b>${km(sim.total)}</b> · estimasi <b>${durText(route.durationS||0)}</b>${route.staticDurationS&&route.durationS>route.staticDurationS*1.05?` <small>(lancar ${durText(route.staticDurationS)})</small>`:''}<br><small>${esc(prov)}${route.cached?' · cache':''} · ${route.steps.length} langkah</small>${(route.warnings||[]).map(w=>`<br><small class="warn">${esc(w)}</small>`).join('')}`;
   $('simPanel').hidden=false;
   computeItems();seek(0);setStatus('Rute siap. Atur mode lalu tekan Mulai.','ok');
  }
  $('simRoute').onclick=loadRoute;
+ // Rute dari HP (app elsewhere): geometri + waypoint yang persis dijalankan mock, jadi web dan HP satu sumber.
+ $('simPhoneRoute').onclick=async()=>{
+  stop();$('simPhoneRoute').disabled=true;setStatus('Mengambil rute dari HP…');
+  try{
+   const r=await fetch('api/phone/route',{cache:'no-store'}),data=await r.json();if(!r.ok)throw Error(data.error||'HTTP '+r.status);
+   $('simOrigin').value=data.from;$('simDest').value=data.to;$('simMode').value='phone';
+   setRoute(data);syncMode();play();
+  }catch(e){setStatus('Rute HP gagal: '+e.message,'error');}
+  finally{$('simPhoneRoute').disabled=false;}
+ };
  for(const id of ['simOrigin','simDest'])$(id).onkeydown=e=>{if(e.key==='Enter')loadRoute();};
  $('simClear').onclick=()=>{stop();layer.clearLayers();sim.route=null;markDetected();$('simPanel').hidden=true;$('navHud').hidden=true;simLocation=null;setStatus('Rute dihapus.');};
 
@@ -277,8 +288,10 @@
  }
  // ---------------- Ikuti GPS HP ----------------
  // Posisi HP (adb dumpsys location via /api/phone) di-snap ke rute web, lalu HUD, daftar POI dan TTS berjalan seperti simulasi.
- // shortcut: rute web harus sama dengan rute di HP (isi asal/tujuan yang sama); kalau beda, status menampilkan jarak keluar rute.
- const phone={timer:null,speed:0,t0:0,first:true};
+ // Paling tepat dengan "📱 Pakai rute dari HP"; dengan rute web, kalau beda dari rute HP status menampilkan jarak keluar rute.
+ // Realtime: polling adb berantai (~200 ms, sama dengan interval push mock di HP) + tiap frame posisi diekstrapolasi
+ // dari fix terakhir (s + kecepatan × umur fix), jadi kendaraan bergerak mulus, bukan loncat per fix.
+ const POLL_MS=200,MAX_EXTRAP_S=2,phone={run:0,speed:0,t0:0,first:true,fix:null};
  function snap(p){
   const g=sim.route.geometry,c=sim.cum,kx=111195*Math.cos(rad(p.lat)),ky=111195;let best=Infinity,bs=sim.s;
   for(let i=0;i<g.length-1;i++){
@@ -289,31 +302,47 @@
   }
   return {s:bs,off:best};
  }
- async function pollPhone(){
+ async function pollPhone(run){
+  const sent=performance.now();
   try{
    const r=await fetch('api/phone',{cache:'no-store'}),f=await r.json();if(!r.ok)throw Error(f.error||'HTTP '+r.status);
-   if(!sim.playing||mode()!=='phone')return;
-   const {s,off}=snap(f);phone.speed=f.speed||0;sim.s=s;sim.elapsed=(Date.now()-phone.t0)/1000;
-   if(phone.first){phone.first=false;markPassed();}
-   draw();checkAlerts();
+   if(run!==phone.run)return;
+   const {s,off}=snap(f),at=performance.now()-Math.min(f.ageMs??0,5000),prev=phone.fix;
+   // Kecepatan dari HP (vel); kalau tidak ada, dari dua fix berurutan.
+   phone.speed=f.speed??(prev&&at>prev.at?Math.max(0,(s-prev.s)/((at-prev.at)/1000)):0);
+   if(!prev||s!==prev.s||at-prev.at>1000)phone.fix={s,at};
+   if(phone.first){phone.first=false;sim.s=s;markPassed();}
    const stale=f.ageMs>5000,warn=off>150||stale;
-   setStatus(`GPS HP (${f.provider}) · ${f.speed!=null?Math.round(f.speed*3.6)+' km/jam · ':''}${off>150?`${km(off)} di luar rute — samakan asal/tujuan dengan rute di HP`:`di rute, KM ${nf1.format(s/1000)}`}${stale?` · data ${Math.round(f.ageMs/1000)} dtk lalu (mock berhenti?)`:''}`,warn?'warn':'ok');
-   if(sim.s>=sim.total-30){pause();say('Anda telah tiba di tujuan.');setStatus('HP tiba di tujuan.','ok');}
-  }catch(e){setStatus('GPS HP gagal: '+e.message,'error');}
+   setStatus(`GPS HP (${f.provider}) · ${Math.round(phone.speed*3.6)} km/jam · ${off>150?`${km(off)} di luar rute — samakan asal/tujuan dengan rute di HP`:`di rute, KM ${nf1.format(s/1000)}`}${stale?` · data ${Math.round(f.ageMs/1000)} dtk lalu (mock berhenti?)`:''}`,warn?'warn':'ok');
+  }catch(e){if(run===phone.run)setStatus('GPS HP gagal: '+e.message,'error');}
+  if(run===phone.run)setTimeout(()=>pollPhone(run),Math.max(0,POLL_MS-(performance.now()-sent)));
+ }
+ function phoneFrame(run){
+  if(run!==phone.run)return;
+  const f=phone.fix;
+  if(f){
+   const age=Math.min(MAX_EXTRAP_S,(performance.now()-f.at)/1000),pred=Math.min(sim.total,f.s+phone.speed*age);
+   // Tidak mundur karena jitter kecil (ekstrapolasi sedikit kelewatan); mundur nyata (> 30 m) tetap diikuti.
+   if(pred>sim.s||pred<sim.s-30)sim.s=pred;
+   sim.elapsed=(Date.now()-phone.t0)/1000;draw();checkAlerts();
+   if(sim.s>=sim.total-30){pause();say('Anda telah tiba di tujuan.');setStatus('HP tiba di tujuan.','ok');return;}
+  }
+  requestAnimationFrame(()=>phoneFrame(run));
  }
  function play(){
   if(!sim.route)return;
   if(mode()==='phone'){
-   sim.playing=true;phone.first=true;phone.t0=Date.now();$('simPlay').textContent='❚❚ Jeda';$('simPlay').classList.add('playing');
+   const run=++phone.run;phone.first=true;phone.fix=null;phone.t0=sim.route.startedAt||Date.now();
+   sim.playing=true;$('simPlay').textContent='❚❚ Jeda';$('simPlay').classList.add('playing');
    if($('followMe')?.checked)$('followMe').checked=false;
-   setStatus('Menghubungi HP…');pollPhone();phone.timer=setInterval(pollPhone,1000);return;
+   setStatus('Menghubungi HP…');pollPhone(run);requestAnimationFrame(()=>phoneFrame(run));return;
   }if(sim.s>=sim.total-.01)seek(0);
   sim.playing=true;sim.last=performance.now();$('simPlay').textContent='❚❚ Jeda';$('simPlay').classList.add('playing');
   if($('followMe')?.checked)$('followMe').checked=false; // kamera mengikuti kendaraan simulasi, bukan GPS
   if(sim.s===0)checkAlerts();
   setStatus('Simulasi berjalan.','ok');requestAnimationFrame(tick);
  }
- function pause(){clearInterval(phone.timer);sim.playing=false;$('simPlay').textContent='▶ Mulai';$('simPlay').classList.remove('playing');}
+ function pause(){phone.run++;sim.playing=false;$('simPlay').textContent='▶ Mulai';$('simPlay').classList.remove('playing');}
  function stop(){pause();queue.length=0;if(talking&&ttsSupported)speechSynthesis.cancel();talking=false;if(sim.route)seek(0);}
  function seek(s){sim.s=Math.max(0,Math.min(sim.total,s));sim.elapsed=timeBetween(0,sim.s);markPassed();draw(true);}
  $('simPlay').onclick=()=>sim.playing?pause():play();

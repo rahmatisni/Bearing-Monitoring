@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDumpsys, readPhoneLocation } from './phone-gps.js';
+import { parseDumpsys, readPhoneLocation, readPhoneRoute, toWebRoute } from './phone-gps.js';
 
 const sample = `100.50 200.00
   gps provider:
@@ -24,4 +24,18 @@ test('readPhoneLocation: adb tidak ada -> 503', async () => {
   await assert.rejects(readPhoneLocation({ env: {}, exec }), e => e.status === 503 && /adb tidak ditemukan/.test(e.message));
   const ok = (cmd, args, opts, cb) => { assert.deepEqual(args.slice(0, 2), ['-s', 'X']); cb(null, sample, ''); };
   assert.equal((await readPhoneLocation({ env: { ADB_SERIAL: 'X' }, exec: ok })).provider, 'fused');
+});
+
+test('toWebRoute / readPhoneRoute: rute dari app elsewhere', async () => {
+  const r = toWebRoute({ from: 'GPX start', to: 'GPX end', source: 'gpxGoogle', startedAtMillis: 5, durationSeconds: 600, distanceMeters: 1200,
+    waypoints: [[-6.3, 106.9], [-6.31, 106.95]], points: [[-6.3, 106.9], ['x', 1], [-6.305, 106.92], [-6.31, 106.95]] });
+  assert.deepEqual(r.geometry, [[-6.3, 106.9], [-6.305, 106.92], [-6.31, 106.95]]);
+  assert.deepEqual(r.steps, []);
+  assert.equal(r.durationS, 600);
+  assert.equal(r.waypoints.length, 2);
+  assert.throws(() => toWebRoute({ points: [[1, 2]] }), e => e.status === 422);
+  const none = (cmd, args, opts, cb) => cb(null, '__none__\n', '');
+  await assert.rejects(readPhoneRoute({ env: {}, exec: none }), e => e.status === 404);
+  const bad = (cmd, args, opts, cb) => cb(null, '{oops', '');
+  await assert.rejects(readPhoneRoute({ env: {}, exec: bad }), e => e.status === 422);
 });

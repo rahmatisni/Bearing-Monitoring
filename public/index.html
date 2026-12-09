@@ -13,7 +13,7 @@
 <label for="simOrigin">Asal</label><div class="sim-row"><input id="simOrigin" list="simPlaces" placeholder="Nama gerbang/tempat atau lat,lng" autocomplete="off"><button id="simPickOrigin" type="button" title="Pilih asal di peta" aria-label="Pilih asal di peta">📍</button><button id="simMyLoc" type="button" title="Pakai lokasi saya" aria-label="Pakai lokasi saya">◎</button></div>
 <label for="simDest">Tujuan</label><div class="sim-row"><input id="simDest" list="simPlaces" placeholder="Nama gerbang/tempat atau lat,lng" autocomplete="off"><button id="simPickDest" type="button" title="Pilih tujuan di peta" aria-label="Pilih tujuan di peta">📍</button><button id="simSwap" type="button" title="Tukar asal dan tujuan" aria-label="Tukar asal dan tujuan">⇅</button></div>
 <datalist id="simPlaces"></datalist>
-<div class="actions"><button id="simRoute" class="primary" type="button">Hitung rute</button><button id="simClear" type="button">Hapus rute</button></div>
+<div class="actions"><button id="simRoute" class="primary" type="button">Hitung rute</button><button id="simClear" type="button">Hapus rute</button></div><div class="actions"><button id="simPhoneRoute" type="button" title="Rute + waypoint yang sedang dijalankan app GPS Mock di HP (USB/adb)">📱 Pakai rute dari HP</button></div>
 <p id="simStatus" class="loc-status">Isi asal dan tujuan, lalu hitung rute.</p>
 <div id="simPanel" hidden><div id="simSummary" class="sim-summary"></div>
 <label for="simMode">Mode simulasi</label><select id="simMode"><option value="speed">Kecepatan tetap</option><option value="time">Total waktu tempuh</option><option value="route">Ikuti estimasi rute (per ruas, lalu lintas)</option><option value="phone">Ikuti GPS HP (USB / adb)</option></select>

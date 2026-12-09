@@ -27,14 +27,43 @@ export function parseDumpsys(text) {
   return { ...fix, ageMs: Number.isFinite(uptimeMs) && Number.isFinite(et) ? Math.max(0, Math.round(uptimeMs - et)) : null };
 }
 
-export function readPhoneLocation({ env = process.env, exec = execFile } = {}) {
-  const args = [...(env.ADB_SERIAL ? ['-s', env.ADB_SERIAL] : []), 'shell', 'cat /proc/uptime; dumpsys location'];
+function adbShell(command, { env = process.env, exec = execFile } = {}) {
+  const args = [...(env.ADB_SERIAL ? ['-s', env.ADB_SERIAL] : []), 'shell', command];
   return new Promise((resolve, reject) => {
-    exec(env.ADB || 'adb', args, { timeout: 5000, maxBuffer: 8 << 20 }, (error, stdout, stderr) => {
-      if (error) return reject(Object.assign(new Error(error.code === 'ENOENT' ? 'adb tidak ditemukan (set ADB=/path/ke/adb di .env)' : (String(stderr).trim() || error.message)), { status: 503 }));
-      const fix = parseDumpsys(String(stdout));
-      if (!fix) return reject(Object.assign(new Error('HP belum punya lokasi (jalankan mock di HP)'), { status: 404 }));
-      resolve(fix);
+    exec(env.ADB || 'adb', args, { timeout: 5000, maxBuffer: 32 << 20 }, (error, stdout, stderr) => {
+      if (error) return reject(Object.assign(new Error(error.code === 'ENOENT' ? 'adb tidak ditemukan (set ADB=/path/ke/adb di .env)' : (String(stderr || stdout).trim() || error.message)), { status: 503 }));
+      resolve(String(stdout));
     });
   });
+}
+
+export async function readPhoneLocation(opts) {
+  const fix = parseDumpsys(await adbShell('cat /proc/uptime; dumpsys location', opts));
+  if (!fix) throw Object.assign(new Error('HP belum punya lokasi (jalankan mock di HP)'), { status: 404 });
+  return fix;
+}
+
+// Rute yang sedang dijalankan app elsewhere (GPS Mock), ditulis app ke penyimpanan eksternalnya saat rute dimulai.
+const ROUTE_FILE = '/sdcard/Android/data/com.sriharan.gps_mock/files/active_route.json';
+const pairs = v => Array.isArray(v) ? v.filter(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180).map(([a, b]) => [a, b]) : [];
+
+// Diubah ke bentuk yang sama dengan /api/route agar nav-sim bisa langsung memakainya.
+export function toWebRoute(data) {
+  const geometry = pairs(data?.points);
+  if (geometry.length < 2) throw Object.assign(new Error('Rute di HP tidak valid'), { status: 422 });
+  const durationS = Number(data.durationSeconds) || 0;
+  return {
+    provider: 'elsewhere', geometry, steps: [], waypoints: pairs(data.waypoints),
+    durationS, staticDurationS: durationS, distanceM: Number(data.distanceMeters) || 0,
+    from: String(data.from || ''), to: String(data.to || ''), source: String(data.source || ''),
+    startedAt: Number(data.startedAtMillis) || null,
+  };
+}
+
+export async function readPhoneRoute(opts) {
+  const text = await adbShell(`cat ${ROUTE_FILE} 2>/dev/null || echo __none__`, opts);
+  if (text.trim() === '__none__') throw Object.assign(new Error('Belum ada rute di HP. Mulai rute di app GPS Mock (versi terbaru) dulu.'), { status: 404 });
+  let data;
+  try { data = JSON.parse(text); } catch { throw Object.assign(new Error('File rute di HP rusak'), { status: 422 }); }
+  return toWebRoute(data);
 }
