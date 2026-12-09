@@ -9,8 +9,12 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 export function apiConfig(env = process.env) {
   return {
     base: (env.TRAVOY_API_BASE || 'https://travoy.jasamarga.co.id:3000').replace(/\/+$/, ''),
-    token: env.TRAVOY_TOKEN || '',
+    // Kode sudah menambahkan "Bearer " sendiri; buang jika ikut ditempel di .env.
+    token: String(env.TRAVOY_TOKEN || '').trim().replace(/^Bearer\s+/i, ''),
     idUser: env.TRAVOY_ID_USER || '',
+    // /gerbangnear mengembalikan semua gerbang, diurutkan dari titik ini; titiknya tidak membatasi hasil.
+    gerbangLat: env.TRAVOY_GERBANG_LAT || '-6.296480401344873',
+    gerbangLon: env.TRAVOY_GERBANG_LON || '106.95660917887113',
     ttlMs: Math.max(0, Number(env.CACHE_TTL_SECONDS ?? 60)) * 1000,
     timeoutMs: Number(env.API_TIMEOUT_MS ?? 15000),
     // TRAVOY_OFFLINE=1: baca samples/*.json, berguna saat server API tidak bisa dijangkau.
@@ -19,16 +23,18 @@ export function apiConfig(env = process.env) {
 }
 
 export const API_SOURCES = {
+  gerbang: { label: 'API /gerbangnear', path: '/gerbangnear', sample: 'gerbangnear.json', body: c => ({ lat: c.gerbangLat, lon: c.gerbangLon }) },
   event: { label: 'API /info_lalin_region', path: '/info_lalin_region', sample: 'info_lalin_region.json', body: c => ({ id_user: c.idUser }) },
   restarea: { label: 'API /restarea', path: '/restarea', sample: 'restarea.json', body: c => ({ token: c.token }) },
   blackspot: { label: 'API /blackspot', path: '/blackspot', sample: 'blackspot.json', body: c => ({ token: c.token }) }
 };
 
-/** Ambil array baris dari response: array langsung, atau di data / results / rows (juga satu tingkat di dalam data). */
+/** Ambil array baris dari response: array langsung, atau di data / results / rows / message (juga satu tingkat di dalamnya). */
 export function extractRows(json) {
   if (json?.status === false || json?.status === 0) throw new Error(`API mengembalikan status gagal${json.message ? ': ' + json.message : ''}`);
   if (Array.isArray(json)) return json;
-  for (const key of ['data', 'results', 'result', 'rows', 'values']) {
+  // /restarea live mengirim barisnya di `message`, bukan `data`.
+  for (const key of ['data', 'results', 'result', 'rows', 'values', 'message']) {
     const value = json?.[key];
     if (Array.isArray(value)) return value;
     if (value && typeof value === 'object') {

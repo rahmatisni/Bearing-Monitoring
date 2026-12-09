@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import {loadPois} from './poi-data.js';
 import { loadEnvFile } from './env.js';
+import { computeRoute, routeConfig } from './route-api.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const defaultData = path.join(root, 'data', 'Untitled.json');
@@ -27,7 +28,20 @@ export function createServer({ dataPath = defaultData, dataDirectory = path.join
         const payload = await loadPois(dataDirectory, {legacy:dataset==='legacy',eventsOnly:dataset==='event',events:true,legacyPath:dataPath,refresh:url.searchParams.get('refresh')==='1',fetchImpl,env});
         return send(payload.validSources ? 200 : 503, 'application/json; charset=utf-8', JSON.stringify(payload));
       }
-      if (pathname === '/app.js' || pathname === '/app.css') {
+      if (pathname === '/api/route') {
+        // Rute untuk simulasi navigasi; API key Google tetap di server.
+        try {
+          const route = await computeRoute(url.searchParams.get('origin'), url.searchParams.get('destination'), { fetchImpl, env });
+          return send(200, 'application/json; charset=utf-8', JSON.stringify(route));
+        } catch (error) {
+          return send(error.status || 502, 'application/json; charset=utf-8', JSON.stringify({ error: error.message }));
+        }
+      }
+      if (pathname === '/api/route-config') {
+        const c = routeConfig(env);
+        return send(200, 'application/json; charset=utf-8', JSON.stringify({ provider: c.provider, google: Boolean(c.googleKey) }));
+      }
+      if (pathname === '/app.js' || pathname === '/app.css' || pathname === '/nav-sim.js' || pathname === '/poi-detect.js' || pathname === '/mock-poi.js') {
         const type=pathname.endsWith('.js')?'text/javascript':'text/css';
         return send(200, type+'; charset=utf-8', await readFile(path.join(root,'public',pathname.slice(1))));
       }

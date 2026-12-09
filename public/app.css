@@ -29,3 +29,23 @@
 .me-cone[hidden]{display:none}
 @keyframes mePulse{0%{transform:scale(.55);opacity:.9}100%{transform:scale(1.9);opacity:0}}
 .popup-poi p.me-distance{margin:6px 0;padding:6px 9px;background:#eef5ff;border-radius:7px;color:#1a5fb4;font-size:12px}
+.sim{margin-top:12px;background:#f7faff;border-color:#d7e2f0}.sim summary{font-size:13px}.sim label{margin:10px 0 5px}
+.sim-note{margin:6px 0 0;font-size:11px;color:#536579}.sim-row{display:flex;gap:6px}.sim-row input{flex:1;min-width:0}.sim-row button{width:40px;flex:none;padding:8px 0}
+.sim .actions{margin:12px 0 8px}.sim-summary{margin-top:10px;padding:8px 10px;background:#fff;border:1px solid #e3eaf3;border-radius:8px;font-size:12px;line-height:1.6}
+.sim-summary small{color:#687b90}.sim-summary small.warn{color:#9a6700}#simProgress{padding:0;margin:10px 0 0;accent-color:#1a73e8}
+#simPlay.playing{background:#c92a2a;border-color:#c92a2a}.sim [hidden]{display:none}
+.sim-pin{background:none;border:0}.sim-pin span{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:3px solid #fff;color:#fff;font:800 13px system-ui;box-shadow:0 1px 6px #0006}
+.sim-car{background:none;border:0}.sim-car-rot{width:40px;height:40px;filter:drop-shadow(0 2px 4px #0005)}
+.nav-hud{position:absolute;z-index:750;top:15px;left:50%;transform:translateX(-50%);width:min(440px,calc(100% - 180px));background:#002372;color:#fff;border-radius:14px;box-shadow:0 6px 24px #0124;overflow:hidden}
+.hud-main{display:flex;align-items:center;gap:12px;padding:12px 16px}.hud-dist{font:800 22px system-ui;color:#ffcc33;white-space:nowrap}.hud-instr{font-size:15px;font-weight:600;line-height:1.3}
+.hud-next{display:flex;align-items:center;gap:8px;padding:7px 16px;background:#0d3289;font-size:12px}.hud-next .mini-icon{width:24px;height:24px}.hud-next svg{width:18px;height:18px}
+.hud-stats{padding:6px 16px 9px;font-size:11px;color:#c9d6ee;background:#0d3289}
+.hud-alert{display:flex;align-items:center;gap:8px;padding:9px 16px;background:#ffcc33;color:#19324e;font-weight:700;font-size:13px;animation:hudIn .3s}
+@keyframes hudIn{from{opacity:0}to{opacity:1}}
+.nav-hud:not([hidden])~#mapStatus{display:none}
+@media(max-width:760px){.nav-hud{width:calc(100% - 90px);left:10px;transform:none}}
+.nav-hud[hidden],.nav-hud [hidden]{display:none}
+.sim .actions button{flex:1;white-space:nowrap}
+.sim-cats{display:grid;grid-template-columns:1fr 1fr;gap:6px}.sim-cats .cat{padding:6px 8px;font-weight:500}.sim-cats .mini-icon{width:22px;height:22px}.sim-cats svg{width:16px;height:16px}
+.item.gate{border-left:4px solid #174eb6}.hud-alert.gate{background:#174eb6;color:#fff}
+.mock-item{cursor:default}.mock-item:hover{background:#fff}.mock-actions{margin-left:auto;display:flex;gap:4px;flex:none}.mock-actions button{width:30px;height:30px;padding:0}

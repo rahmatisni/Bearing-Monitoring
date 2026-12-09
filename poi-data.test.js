@@ -18,7 +18,7 @@ const env={TRAVOY_TOKEN:TOKEN,TRAVOY_ID_USER:'199794',TRAVOY_API_BASE:'https://a
 // API tiruan: menjawab dari samples/, mencatat request, bisa dibuat gagal.
 function mockApi({fail=new Set()}={}){
  const calls=[];
- const files={'/info_lalin_region':'info_lalin_region.json','/restarea':'restarea.json','/blackspot':'blackspot.json'};
+ const files={'/gerbangnear':'gerbangnear.json','/info_lalin_region':'info_lalin_region.json','/restarea':'restarea.json','/blackspot':'blackspot.json'};
  const fetchImpl=async(url,init)=>{
   const u=new URL(url);calls.push({path:u.pathname,init,body:Object.fromEntries(new URLSearchParams(init.body))});
   if(fail.has(u.pathname))return new Response('down',{status:502});
@@ -54,14 +54,16 @@ test('API: request POST + Bearer dari env, kategori lengkap, token tidak bocor k
  const api=mockApi();
  const result=await loadPois(dataDirectory,{events:true,fetchImpl:api.fetchImpl,env});
  const count=c=>result.pois.filter(p=>p.category===c).length;
- assert.deepEqual({gerbang:count('gerbang'),restarea:count('restarea'),blackspot:count('blackspot'),event:result.pois.filter(p=>p.event).length},{gerbang:371,restarea:158,blackspot:64,event:83});
- assert.equal(api.calls.length,3);
+ assert.deepEqual({gerbang:count('gerbang'),restarea:count('restarea'),blackspot:count('blackspot'),event:result.pois.filter(p=>p.event).length},{gerbang:141,restarea:158,blackspot:64,event:83});
+ assert.equal(api.calls.length,4);
  for(const c of api.calls){assert.equal(c.init.method,'POST');assert.equal(c.init.headers.Authorization,'Bearer '+TOKEN);assert.equal(c.init.headers['Content-Type'],'application/x-www-form-urlencoded');}
  assert.deepEqual(api.calls.find(c=>c.path==='/info_lalin_region').body,{id_user:'199794'});
  assert.deepEqual(api.calls.find(c=>c.path==='/restarea').body,{token:TOKEN});
  assert.deepEqual(api.calls.find(c=>c.path==='/blackspot').body,{token:TOKEN});
+ assert.deepEqual(api.calls.find(c=>c.path==='/gerbangnear').body,{lat:'-6.296480401344873',lon:'106.95660917887113'});
+ assert.equal(result.pois.find(p=>p.category==='gerbang'&&p.id==='158').name,'Setu');
  assert(!JSON.stringify(result).includes(TOKEN));
- assert(result.stats.filter(s=>s.category!=='gerbang').every(s=>s.mode==='api'));
+ assert(result.stats.every(s=>s.mode==='api'));
  assert.equal(result.pois.find(p=>p.highwayName==='Balikpapan-Samarinda'&&p.route==='B').bearing,191); // bearing dari response
 });
 
@@ -70,9 +72,9 @@ test('API: cache, refresh, gagal dengan cache lama (stale), dan gagal tanpa cach
  const api=mockApi();
  await loadPois(dataDirectory,{events:true,fetchImpl:api.fetchImpl,env});
  await loadPois(dataDirectory,{events:true,fetchImpl:api.fetchImpl,env});
- assert.equal(api.calls.length,3,'request kedua dalam TTL memakai cache');
+ assert.equal(api.calls.length,4,'request kedua dalam TTL memakai cache');
  await loadPois(dataDirectory,{events:true,refresh:true,fetchImpl:api.fetchImpl,env});
- assert.equal(api.calls.length,6,'refresh=1 melewati cache');
+ assert.equal(api.calls.length,8,'refresh=1 melewati cache');
  api.fail.add('/blackspot');
  const stale=await loadPois(dataDirectory,{events:true,refresh:true,fetchImpl:api.fetchImpl,env});
  assert.equal(stale.pois.filter(p=>p.category==='blackspot').length,64);
@@ -120,11 +122,9 @@ test('event_lalin.json mentah tanpa bearing: bearing diambil dari tabel ruas × 
  assert.equal(r.pois.filter(p=>p.bearing===null).length,0);
 });
 
-test('a broken gerbang file does not prevent API categories loading',async t=>{
+test('API /gerbangnear gagal tidak menghalangi kategori lain',async t=>{
  clearApiCache();t.after(clearApiCache);
- const dir=await mkdtemp(path.join(tmpdir(),'multi-poi-'));t.after(()=>rm(dir,{recursive:true}));
- await writeFile(path.join(dir,'gerbang.json'),'broken');
- const result=await loadPois(dir,{fetchImpl:mockApi().fetchImpl,env});
+ const result=await loadPois(dataDirectory,{fetchImpl:mockApi({fail:new Set(['/gerbangnear'])}).fetchImpl,env});
  assert.equal(result.stats.find(s=>s.category==='gerbang').error,true);
  assert.equal(result.pois.filter(p=>p.category==='restarea').length,158);
 });
@@ -135,7 +135,7 @@ test('server: /api/pois, dataset=event, refresh, aset, legacy, dan 503',async t=
  const server=createServer({fetchImpl:api.fetchImpl,env});await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));
  const base=`http://127.0.0.1:${server.address().port}`;
  const result=await (await fetch(base+'/api/pois')).json();
- assert.equal(result.pois.filter(p=>!p.event).length,593);assert.equal(result.pois.filter(p=>p.event).length,83);
+ assert.equal(result.pois.filter(p=>!p.event).length,363);assert.equal(result.pois.filter(p=>p.event).length,83);
  assert(!JSON.stringify(result).includes(TOKEN));
  const events=await (await fetch(base+'/api/pois?dataset=event')).json();assert.equal(events.dataset,'event');assert.equal(events.pois.length,83);
  const before=api.calls.length;await fetch(base+'/api/pois?dataset=event&refresh=1');assert.equal(api.calls.length,before+1);

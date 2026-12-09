@@ -28,6 +28,9 @@ function compassTag(p){
 // Text to speech (Web Speech API browser). {distance} diganti jarak pilihan, seperti di aplikasi.
 // ---------------------------------------------------------------------------
 let myLocation=null; // {lat,lng,accuracy,at} dari Geolocation, null bila tidak aktif
+let simLocation=null; // posisi kendaraan simulasi navigasi (nav-sim.js), diutamakan selama simulasi
+const here=()=>simLocation||myLocation;
+const hereLabel=()=>simLocation?'Posisi simulasi':'Lokasi saya';
 const rad=d=>d*Math.PI/180;
 function distanceM(a,b){const R=6371008.8,dLat=rad(b.lat-a.lat),dLng=rad(b.lng-a.lng),x=Math.sin(dLat/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLng/2)**2;return 2*R*Math.asin(Math.sqrt(x));}
 function bearingBetween(a,b){const y=Math.sin(rad(b.lng-a.lng))*Math.cos(rad(b.lat)),x=Math.cos(rad(a.lat))*Math.sin(rad(b.lat))-Math.sin(rad(a.lat))*Math.cos(rad(b.lat))*Math.cos(rad(b.lng-a.lng));return Math.round((Math.atan2(y,x)*180/Math.PI+360)%360)%360;}
@@ -54,8 +57,8 @@ function ttsBlock(p){
  const head=document.createElement('div');head.className='tts-head';
  const title=document.createElement('b');title.textContent='Text to speech';
  const select=document.createElement('select');select.setAttribute('aria-label','Jarak {distance}');
- const mine=myLocation?roundDistance(distanceM(myLocation,p)):null;
- if(mine!==null)select.add(new Option(`Lokasi saya · ${jarakText(mine)}`,String(mine),true,true));
+ const mine=here()?roundDistance(distanceM(here(),p)):null;
+ if(mine!==null)select.add(new Option(`${hereLabel()} · ${jarakText(mine)}`,String(mine),true,true));
  for(const m of TTS_DISTANCES)select.add(new Option(jarakText(m),String(m),mine===null&&m===500,mine===null&&m===500));
  head.append(title,select);
  const out=document.createElement('p');out.className='tts-text';
@@ -141,7 +144,7 @@ if(typeof L==='undefined'){error('Leaﬂet gagal dimuat. Periksa koneksi interne
  locate.addTo(map);
  try{if(localStorage.getItem('trackMe')==='1'){$('trackMe').checked=true;$('trackMe').onchange();}}catch{}
  const markers=L.featureGroup().addTo(map),arrows=L.featureGroup().addTo(map),routes=L.featureGroup().addTo(map);
- let all=[],shown=[],groups=[],requestNumber=0;
+ let all=[],serverPois=[],mocks=[],shown=[],groups=[],requestNumber=0; // all = data server (serverPois) + POI mock (mock-poi.js)
  // Ikon event + tag arah mata angin di sebelah kanannya (satu tag per jalur/bearing berbeda).
  function markerIcon(g){
   const types=[...new Set(g.pois.map(p=>p.category))],width=types.length*38+(types.length-1)*4,seen=new Set();
@@ -157,11 +160,11 @@ if(typeof L==='undefined'){error('Leaﬂet gagal dimuat. Periksa koneksi interne
    if(isEvent(p)){const e=p.event,c=defs[p.category].color;
     section.innerHTML=`<div class="popup-title">${badge(p.category)}<div><b>${esc(e.jenis)}</b><br><small>${defs[p.category].label} · ID ${esc(p.id)}</small></div></div>`+
      (p.bearing!==null?`<div class="popup-compass">${compassDial(p.bearing,c)}<div><b>${arah(p.bearing)[0]}</b> · ${p.bearing}°<br><small>Arah perjalanan jalur ${esc(p.route||'—')}${e.arah?' menuju '+esc(e.arah):''}</small></div></div>`:`<div class="popup-compass none">Bearing belum tersedia untuk ruas/jalur ini.</div>`)+
-     (myLocation?`<p class="me-distance">Jarak dari lokasi saya: <b>${jarakText(roundDistance(distanceM(myLocation,p)))}</b> (garis lurus)</p>`:'')+
+     (here()?`<p class="me-distance">Jarak dari ${hereLabel().toLowerCase()}: <b>${jarakText(roundDistance(distanceM(here(),p)))}</b> (garis lurus)</p>`:'')+
      `<p>Ruas: ${esc(p.highwayName||'—')}<br>KM: ${esc(e.range||e.km||'—')}<br>Jalur: ${esc(p.route||'—')} · arah ${esc(e.arah||'—')}<br>Lajur: ${esc(e.lajur||'—')}<br>Status: ${esc(e.status||'—')}${e.dampak?'<br>Dampak: '+esc(e.dampak):''}<br>Waktu: ${esc(e.waktu||'—')}</p>`+
      (e.detail?`<p class="detail">${esc(e.detail).replace(/\n/g,'<br>')}</p>`:'');
     if(p.event.speech)section.querySelector('.popup-compass').after(ttsBlock(p));
-    const note=document.createElement('small');note.textContent=`Bearing per ruas × jalur (data blackspot JID)${p.bearingSource==='tabel'?', dihitung dari tabel karena JSON tidak memuat bearing':''}; bukan arah presisi di titik kejadian.`;section.append(note);root.append(section);continue;}
+    const note=document.createElement('small');note.textContent=p.mock?'POI mock: koordinat dan bearing diinput manual, tersimpan di browser ini saja.':`Bearing per ruas × jalur (data blackspot JID)${p.bearingSource==='tabel'?', dihitung dari tabel karena JSON tidak memuat bearing':''}; bukan arah presisi di titik kejadian.`;section.append(note);root.append(section);continue;}
    section.innerHTML=`<div class="popup-title">${badge(p.category)}<div><b>${esc(p.name)}</b><br><small>${defs[p.category].label} · ID ${esc(p.id)}</small></div></div><span class="badge">${esc(p.source)}</span><p>Ruas: ${esc(p.highwayName||p.highway||'—')}<br>Arah / jalur: ${esc(p.route||'—')}<br>Koordinat: ${p.lat.toFixed(7)}, ${p.lng.toFixed(7)}<br>Bearing: <b>${bearingText(p)}</b></p>`;
    const note=document.createElement('small');note.textContent=p.simulations.length?'Bearing hasil simulasi, pada 500 m sebelum titik tiba.':p.simulationStatus?'Belum ada pendekatan terverifikasi.':'Bearing dari file sumber, ditampilkan pada lokasi POI; belum dihitung ulang untuk jarak 500 m.';section.append(note);
    if(p.simulations.length){const btn=document.createElement('button');btn.textContent='Lihat lintasan 500 m';btn.onclick=()=>{drawRoutes(p);if(routes.getLayers().length)map.fitBounds(routes.getBounds().extend([p.lat,p.lng]),{padding:[60,60],maxZoom:17});};section.append(btn);}
@@ -187,16 +190,19 @@ if(typeof L==='undefined'){error('Leaﬂet gagal dimuat. Periksa koneksi interne
  async function load(refresh=false){const request=++requestNumber;$('reload').disabled=true;$('mapStatus').textContent='Memuat data…';error('');try{
    const response=await fetch('api/pois?dataset='+encodeURIComponent($('dataset').value)+(refresh?'&refresh=1':''),{cache:'no-store'});const data=await response.json();if(request!==requestNumber)return;
    if(!response.ok)throw Error(data.warnings?.join(' ')||'HTTP '+response.status);
-   all=uniquePois(data.pois);$('warnings').replaceChildren();for(const text of data.warnings){const p=document.createElement('p');p.className='warning';p.textContent=text;$('warnings').append(p);}
+   serverPois=uniquePois(data.pois);all=[...serverPois,...mocks];$('warnings').replaceChildren();for(const text of data.warnings){const p=document.createElement('p');p.className='warning';p.textContent=text;$('warnings').append(p);}
    $('sourceStats').replaceChildren();for(const s of data.stats){const div=document.createElement('div');div.className='source-stat';div.textContent=s.error?`${s.file}: gagal dimuat`:`${s.file}${s.updatedAt?' ('+({api:'diperbarui',cache:'cache',stale:'data lama'}[s.mode]||'')+' '+new Date(s.updatedAt).toLocaleTimeString('id-ID')+')':''}: ${s.total} baris · ${s.valid} koordinat valid · ${s.invalid} dilewati${s.inactive?' · '+s.inactive+' non-aktif':''}${s.duplicateOf?' · salinan '+s.duplicateOf+' (tidak dihitung ulang)':''}`;$('sourceStats').append(div);}
    const invalid=data.stats.filter(s=>!s.duplicateOf).reduce((n,s)=>n+s.invalid,0);$('qualityTitle').textContent=`Informasi data · ${invalid} baris dilewati`;$('quality').open=data.warnings.some(w=>/gagal|sampel/.test(w));
    for(const type of Object.keys(defs))$('count-'+type).textContent=all.filter(p=>p.category===type).length;
    const highways=new Map();for(const p of all)if(p.highway&&(p.highwayName||!highways.has(p.highway)))highways.set(p.highway,p.highwayName||`Ruas ${p.highway}`);options('highway',[...highways].sort((a,b)=>a[1].localeCompare(b[1],'id',{numeric:true})),'Semua ruas');options('route',[...new Set(all.map(p=>p.route).filter(Boolean))].sort().map(v=>[v,v]),'Semua arah');
-   render(true);
-  }catch(e){if(request!==requestNumber)return;all=[];render();error(e.message);$('mapStatus').textContent='Data gagal dimuat';}finally{if(request===requestNumber)$('reload').disabled=false;}}
+   render(true);window.dispatchEvent(new Event('pois-loaded'));
+  }catch(e){if(request!==requestNumber)return;serverPois=[];all=[...mocks];render();error(e.message);$('mapStatus').textContent='Data gagal dimuat';}finally{if(request===requestNumber)$('reload').disabled=false;}}
  $('reload').onclick=()=>load(true);/* paksa ambil ulang dari API, lewati cache server */$('dataset').onchange=()=>{ for(const el of $('categories').querySelectorAll('input'))el.checked=true;$('search').value='';$('highway').value='';$('route').value='';$('bearingFilter').value='all';load();};$('fit').onclick=fit;
  $('categories').onchange=()=>render(true);for(const id of ['highway','route','bearingFilter'])$(id).onchange=()=>render(true);
  let timer;$('search').oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>render(true),180);};$('showArrows').onchange=()=>render(false);
  map.on('zoomend',()=>{refreshArrows();$('mapStatus').textContent=`${groups.length} lokasi · ${shown.length} POI${$('showArrows').checked&&map.getZoom()<12?' · Perbesar peta untuk melihat panah':''}`;});
+ // POI mock dari mock-poi.js digabung ke data; deteksi simulasi ikut diperbarui lewat event pois-loaded.
+ function setMocks(list){mocks=list;all=[...serverPois,...mocks];for(const type of Object.keys(defs))$('count-'+type).textContent=all.filter(p=>p.category===type).length;render(false);window.dispatchEvent(new Event('pois-loaded'));}
+ window.petaApp={map,pois:()=>all,setMocks};
  load();
 }

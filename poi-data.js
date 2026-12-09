@@ -26,7 +26,7 @@ export function normalize(rows,category,source,{force=false}={}){
   if(!p){invalid++;continue;}
   const detected=force?category:(r.nama_gerbang!==undefined||r.id_gerbang!==undefined)?'gerbang':(r.km!==undefined&&(r.jalur!==undefined||r.id_induk!==undefined))?'blackspot':(r.id_realtime!==undefined&&r.name!==undefined)?'restarea':category;
   // Explicit allowlist: internal tokens and arbitrary source fields are not sent to the browser.
-  pois.push({key:`${source}:${detected}:${index}`,id:scalar(r.id??r.id_gerbang??index),category:detected,source,name:scalar(r.name??r.nama_gerbang??r.nama??r.km??`${detected} ${index+1}`),...p,route:scalar(r.route??r.jalur??r.arah_tujuan),highway:scalar(r.highway_id??r.id_ruas),highwayName:scalar(r.nama_ruas),active:r.aktif===undefined?null:scalar(r.aktif),bearing:bearing(r.bearing),simulations:simulations(r.bearing_simulations),simulationStatus:scalar(r.bearing_status)});
+  pois.push({key:`${source}:${detected}:${index}`,id:scalar(r.id??r.id_gerbang??index),category:detected,source,name:scalar(r.name??r.nama_gerbang??r.asal??r.nama??r.km??`${detected} ${index+1}`),...p,route:scalar(r.route??r.jalur??r.arah_tujuan),highway:scalar(r.highway_id??r.id_ruas),highwayName:scalar(r.nama_ruas),active:r.aktif===undefined?null:scalar(r.aktif),bearing:bearing(r.bearing),simulations:simulations(r.bearing_simulations),simulationStatus:scalar(r.bearing_status)});
  }
  return {pois,total:rows.length,valid:pois.length,invalid};
 }
@@ -76,7 +76,7 @@ export function normalizeEvents(json,source='event'){
  return {pois,total,valid:pois.length,invalid,inactive};
 }
 // ---------------------------------------------------------------------------
-// Sumber data: gerbang dari file, rest area / blackspot / event lalin dari API
+// Sumber data: gerbang, rest area, blackspot dan event lalin dari API
 // ---------------------------------------------------------------------------
 const jam=iso=>iso?new Date(iso).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',second:'2-digit'})+' WIB':'';
 export async function loadPois(directory,{legacy=false,legacyPath,events=false,eventsOnly=false,refresh=false,fetchImpl,env}={}){
@@ -88,13 +88,7 @@ export async function loadPois(directory,{legacy=false,legacyPath,events=false,e
  }
  const jobs=[];
  if(!eventsOnly){
-  // Belum ada API gerbang: tetap dari data/gerbang.json, hanya baris berstruktur gerbang.
-  jobs.push(['gerbang',async()=>{
-   const r=normalize(JSON.parse(await readFile(path.join(directory,'gerbang.json'),'utf8')),'gerbang','gerbang.json');
-   const items=r.pois.filter(p=>p.category==='gerbang');
-   return {pois:items,total:r.total,valid:items.length,invalid:r.invalid,file:'gerbang.json'};
-  },'gerbang.json']);
-  for(const c of ['restarea','blackspot'])jobs.push([c,()=>loadApiSource(c,json=>normalize(extractRows(json),c,c,{force:true}),{refresh,fetchImpl,env}),c]);
+  for(const c of ['gerbang','restarea','blackspot'])jobs.push([c,()=>loadApiSource(c,json=>normalize(extractRows(json),c,c,{force:true}),{refresh,fetchImpl,env}),c]);
  }
  if(events||eventsOnly)jobs.push(['event',()=>loadApiSource('event',json=>normalizeEvents(json),{refresh,fetchImpl,env}),'event']);
  const results=await Promise.allSettled(jobs.map(([,run])=>run()));

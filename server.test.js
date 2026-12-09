@@ -43,3 +43,15 @@ test('bundled JSON returned intact', async t => {
   assert.equal(rows[0].bearing_original, '345');
   assert(Array.isArray(rows[0].bearing_simulations));
 });
+
+test('/api/route: validasi input dan nav-sim.js disajikan', async t => {
+  const server = createServer({ env: {}, fetchImpl: async () => { throw new Error('tidak boleh dipanggil'); } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const bad = await fetch(base + '/api/route?origin=-6.2,106.8');
+  assert.equal(bad.status, 400);
+  assert.match((await bad.json()).error, /wajib/);
+  assert.deepEqual(await (await fetch(base + '/api/route-config')).json(), { provider: 'auto', google: false });
+  assert.equal((await fetch(base + '/nav-sim.js')).status, 200);
+});
