@@ -27,6 +27,12 @@ function compassTag(p){
 // ---------------------------------------------------------------------------
 // Text to speech (Web Speech API browser). {distance} diganti jarak pilihan, seperti di aplikasi.
 // ---------------------------------------------------------------------------
+let myLocation=null; // {lat,lng,accuracy,at} dari Geolocation, null bila tidak aktif
+const rad=d=>d*Math.PI/180;
+function distanceM(a,b){const R=6371008.8,dLat=rad(b.lat-a.lat),dLng=rad(b.lng-a.lng),x=Math.sin(dLat/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLng/2)**2;return 2*R*Math.asin(Math.sqrt(x));}
+function bearingBetween(a,b){const y=Math.sin(rad(b.lng-a.lng))*Math.cos(rad(b.lat)),x=Math.cos(rad(a.lat))*Math.sin(rad(b.lat))-Math.sin(rad(a.lat))*Math.cos(rad(b.lat))*Math.cos(rad(b.lng-a.lng));return Math.round((Math.atan2(y,x)*180/Math.PI+360)%360)%360;}
+// Dibulatkan agar enak diucapkan: 10 m di bawah 1 km, 100 m di atasnya.
+const roundDistance=m=>m<1000?Math.max(10,Math.round(m/10)*10):Math.round(m/100)*100;
 const TTS_DISTANCES=[200,500,1000,2000];
 const jarakText=m=>m<1000?`${m} meter`:`${(m/1000).toLocaleString('id-ID')} kilometer`;
 const speechText=(template,meters)=>String(template||'').replace(/\{distance\}/g,jarakText(meters));
@@ -48,7 +54,9 @@ function ttsBlock(p){
  const head=document.createElement('div');head.className='tts-head';
  const title=document.createElement('b');title.textContent='Text to speech';
  const select=document.createElement('select');select.setAttribute('aria-label','Jarak {distance}');
- for(const m of TTS_DISTANCES)select.add(new Option(jarakText(m),String(m),m===500,m===500));
+ const mine=myLocation?roundDistance(distanceM(myLocation,p)):null;
+ if(mine!==null)select.add(new Option(`Lokasi saya · ${jarakText(mine)}`,String(mine),true,true));
+ for(const m of TTS_DISTANCES)select.add(new Option(jarakText(m),String(m),mine===null&&m===500,mine===null&&m===500));
  head.append(title,select);
  const out=document.createElement('p');out.className='tts-text';
  const render=()=>{out.textContent=speechText(p.event.speech,Number(select.value));};
@@ -73,6 +81,65 @@ if(typeof L==='undefined'){error('Leaﬂet gagal dimuat. Periksa koneksi interne
  const syncCompassTags=()=>{map.getContainer().classList.toggle('compass-full',map.getZoom()>=11);map.getContainer().classList.toggle('compass-hidden',!$('showCompass').checked);};
  map.on('popupclose',stopSpeech);
  map.on('zoomend',syncCompassTags);$('showCompass').onchange=syncCompassTags;syncCompassTags();
+
+ // ---------------------------------------------------------------------------
+ // Lokasi saya: Geolocation watchPosition, titik diperbarui setiap kali posisi berubah.
+ // Browser hanya mengizinkan lokasi di HTTPS (atau localhost).
+ // ---------------------------------------------------------------------------
+ const meLayer=L.layerGroup().addTo(map);
+ let watchId=null,meMarker=null,meCircle=null,anchor=null,heading=null,firstFix=true;
+ const meIcon=L.divIcon({className:'me-icon',html:'<div class="me-wrap"><div class="me-cone" hidden></div><div class="me-pulse"></div><div class="me-dot"></div></div>',iconSize:[64,64],iconAnchor:[32,32]});
+ const setLocStatus=(text,state='')=>{$('locStatus').textContent=text;$('locStatus').dataset.state=state;};
+ const remember=on=>{try{localStorage.setItem('trackMe',on?'1':'0');}catch{}};
+ function onFix(pos){
+  const {latitude:lat,longitude:lng,accuracy,heading:gpsHeading,speed}=pos.coords,ll=L.latLng(lat,lng);
+  // Arah hadap: heading GPS saat bergerak; jika tidak ada, dari perpindahan lebih dari 8 m.
+  if(Number.isFinite(gpsHeading)&&speed>0.5)heading=Math.round(gpsHeading)%360;
+  else if(anchor&&distanceM(anchor,{lat,lng})>8)heading=bearingBetween(anchor,{lat,lng});
+  if(!anchor||distanceM(anchor,{lat,lng})>8)anchor={lat,lng};
+  myLocation={lat,lng,accuracy,at:pos.timestamp};
+  if(!meMarker){
+   meMarker=L.marker(ll,{icon:meIcon,zIndexOffset:3000,keyboard:false}).addTo(meLayer).bindTooltip('Lokasi saya');
+   meCircle=L.circle(ll,{radius:accuracy,color:'#1a73e8',weight:1,fillColor:'#1a73e8',fillOpacity:.08,interactive:false}).addTo(meLayer);
+  }else{meMarker.setLatLng(ll);meCircle.setLatLng(ll).setRadius(accuracy);}
+  const cone=meMarker.getElement()?.querySelector('.me-cone');
+  if(cone){cone.hidden=heading===null;if(heading!==null)cone.style.transform=`rotate(${heading}deg)`;}
+  if(firstFix){map.setView(ll,Math.max(map.getZoom(),15));firstFix=false;}
+  else if($('followMe').checked)map.panTo(ll,{animate:true,duration:.5});
+  const parts=[`±${Math.round(accuracy)} m`];
+  if(Number.isFinite(speed)&&speed>0)parts.push(`${Math.round(speed*3.6)} km/jam`);
+  if(heading!==null)parts.push(`arah ${arah(heading)[0]} ${heading}°`);
+  parts.push('diperbarui '+new Date(pos.timestamp).toLocaleTimeString('id-ID'));
+  setLocStatus(parts.join(' · ')+(accuracy>100?' · akurasi rendah (belum dari GPS)':''),accuracy>100?'warn':'ok');
+ }
+ function onLocError(err){
+  if(err.code===1){setLocStatus('Izin lokasi ditolak. Izinkan akses lokasi untuk situs ini di pengaturan browser, lalu aktifkan lagi.','error');stopTracking();$('trackMe').checked=false;remember(false);}
+  else if(err.code===2)setLocStatus('Lokasi tidak tersedia. Pastikan GPS/lokasi perangkat aktif. Tetap mencoba…','warn');
+  else setLocStatus('Menunggu sinyal lokasi terlalu lama. Tetap mencoba…','warn');
+ }
+ function startTracking(){
+  if(watchId!==null)return true;
+  if(!('geolocation' in navigator)){setLocStatus('Browser ini tidak mendukung lokasi.','error');return false;}
+  if(!window.isSecureContext){setLocStatus(`Lokasi hanya bisa diakses lewat HTTPS. Buka peta dengan https://${location.host}${location.pathname}`,'error');return false;}
+  firstFix=true;setLocStatus('Mencari lokasi…');
+  watchId=navigator.geolocation.watchPosition(onFix,onLocError,{enableHighAccuracy:true,maximumAge:2000,timeout:20000});
+  return true;
+ }
+ function stopTracking(){
+  if(watchId!==null)navigator.geolocation.clearWatch(watchId);
+  watchId=null;meLayer.clearLayers();meMarker=meCircle=anchor=heading=null;myLocation=null;
+ }
+ $('trackMe').onchange=()=>{const on=$('trackMe').checked;remember(on);if(on){if(!startTracking())$('trackMe').checked=false;}else{stopTracking();setLocStatus('Belum aktif.');}};
+ // Geser peta manual = berhenti mengikuti (bisa diaktifkan lagi lewat tombol ◎ atau checkbox).
+ map.on('dragstart',()=>{if(watchId!==null&&$('followMe').checked){$('followMe').checked=false;}});
+ $('followMe').onchange=()=>{if($('followMe').checked&&myLocation)map.panTo([myLocation.lat,myLocation.lng]);};
+ const locate=L.control({position:'bottomright'});
+ locate.onAdd=()=>{const b=L.DomUtil.create('button','locate-btn');b.type='button';b.title='Lokasi saya';b.setAttribute('aria-label','Tampilkan dan ikuti lokasi saya');b.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg>';
+  L.DomEvent.disableClickPropagation(b);
+  b.onclick=()=>{$('followMe').checked=true;if(!$('trackMe').checked){$('trackMe').checked=true;$('trackMe').onchange();}else if(myLocation)map.setView([myLocation.lat,myLocation.lng],Math.max(map.getZoom(),15));};
+  return b;};
+ locate.addTo(map);
+ try{if(localStorage.getItem('trackMe')==='1'){$('trackMe').checked=true;$('trackMe').onchange();}}catch{}
  const markers=L.featureGroup().addTo(map),arrows=L.featureGroup().addTo(map),routes=L.featureGroup().addTo(map);
  let all=[],shown=[],groups=[],requestNumber=0;
  // Ikon event + tag arah mata angin di sebelah kanannya (satu tag per jalur/bearing berbeda).
@@ -90,6 +157,7 @@ if(typeof L==='undefined'){error('Leaﬂet gagal dimuat. Periksa koneksi interne
    if(isEvent(p)){const e=p.event,c=defs[p.category].color;
     section.innerHTML=`<div class="popup-title">${badge(p.category)}<div><b>${esc(e.jenis)}</b><br><small>${defs[p.category].label} · ID ${esc(p.id)}</small></div></div>`+
      (p.bearing!==null?`<div class="popup-compass">${compassDial(p.bearing,c)}<div><b>${arah(p.bearing)[0]}</b> · ${p.bearing}°<br><small>Arah perjalanan jalur ${esc(p.route||'—')}${e.arah?' menuju '+esc(e.arah):''}</small></div></div>`:`<div class="popup-compass none">Bearing belum tersedia untuk ruas/jalur ini.</div>`)+
+     (myLocation?`<p class="me-distance">Jarak dari lokasi saya: <b>${jarakText(roundDistance(distanceM(myLocation,p)))}</b> (garis lurus)</p>`:'')+
      `<p>Ruas: ${esc(p.highwayName||'—')}<br>KM: ${esc(e.range||e.km||'—')}<br>Jalur: ${esc(p.route||'—')} · arah ${esc(e.arah||'—')}<br>Lajur: ${esc(e.lajur||'—')}<br>Status: ${esc(e.status||'—')}${e.dampak?'<br>Dampak: '+esc(e.dampak):''}<br>Waktu: ${esc(e.waktu||'—')}</p>`+
      (e.detail?`<p class="detail">${esc(e.detail).replace(/\n/g,'<br>')}</p>`:'');
     if(p.event.speech)section.querySelector('.popup-compass').after(ttsBlock(p));

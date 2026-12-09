@@ -35,6 +35,16 @@ Peta dengan ikon berbeda untuk **gerbang (biru, palang tol)**, **rest area (hija
 
 Popup event menampilkan teks **speech** dan tombol **Putar suara** (Web Speech API browser, `id-ID`). `{distance}` diganti jarak pilihan di popup (200 m, 500 m, 1 km, 2 km; default 500 meter). Teks diambil dari field `speech` response API; jika data tidak membawanya (mis. `event_lalin.json` mentah), teks dibuat dengan `speech.js`, salinan `buildSpeechMessage` di controller (hasilnya identik dengan output API). Klik lagi untuk berhenti; suara juga berhenti saat popup ditutup. Kualitas suara bergantung pada suara bahasa Indonesia yang terpasang di browser/OS (Chrome dan Edge biasanya punya).
 
+## Lokasi saya (live)
+
+Centang **Tampilkan lokasi saya** di panel kiri atau klik tombol ◎ di kanan bawah peta. Titik biru diperbarui setiap kali posisi berubah (`navigator.geolocation.watchPosition`, akurasi tinggi), dengan lingkaran akurasi dan kerucut arah hadap (heading GPS, atau dihitung dari perpindahan > 8 m).
+
+- **Peta mengikuti saat bergerak**: peta digeser mengikuti titik. Menggeser peta manual mematikannya; klik ◎ untuk mengikuti lagi.
+- Status di panel: akurasi, kecepatan, arah mata angin, jam pembaruan.
+- Selama lokasi aktif, popup event menampilkan jarak dari lokasi Anda (garis lurus), dan TTS memakai jarak itu sebagai `{distance}`.
+- Pilihan aktif/tidak disimpan di browser, jadi pelacakan menyala lagi saat halaman dibuka ulang.
+- **Wajib HTTPS**: browser hanya memberi lokasi di halaman HTTPS (atau localhost). Lewat `http://` biasa akan muncul pesan untuk membuka versi `https://`.
+
 ## Menjalankan
 
 Gunakan Node.js 20 atau lebih baru. Tidak memerlukan `npm install`.
