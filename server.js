@@ -5,6 +5,7 @@ import path from 'node:path';
 import {loadPois} from './poi-data.js';
 import { loadEnvFile } from './env.js';
 import { computeRoute, routeConfig } from './route-api.js';
+import { readPhoneLocation } from './phone-gps.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const defaultData = path.join(root, 'data', 'Untitled.json');
@@ -33,6 +34,13 @@ export function createServer({ dataPath = defaultData, dataDirectory = path.join
         try {
           const route = await computeRoute(url.searchParams.get('origin'), url.searchParams.get('destination'), { fetchImpl, env });
           return send(200, 'application/json; charset=utf-8', JSON.stringify(route));
+        } catch (error) {
+          return send(error.status || 502, 'application/json; charset=utf-8', JSON.stringify({ error: error.message }));
+        }
+      }
+      if (pathname === '/api/phone') {
+        try {
+          return send(200, 'application/json; charset=utf-8', JSON.stringify(await readPhoneLocation({ env: env || process.env })));
         } catch (error) {
           return send(error.status || 502, 'application/json; charset=utf-8', JSON.stringify({ error: error.message }));
         }

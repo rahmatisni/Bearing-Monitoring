@@ -16,7 +16,7 @@
 <div class="actions"><button id="simRoute" class="primary" type="button">Hitung rute</button><button id="simClear" type="button">Hapus rute</button></div>
 <p id="simStatus" class="loc-status">Isi asal dan tujuan, lalu hitung rute.</p>
 <div id="simPanel" hidden><div id="simSummary" class="sim-summary"></div>
-<label for="simMode">Mode simulasi</label><select id="simMode"><option value="speed">Kecepatan tetap</option><option value="time">Total waktu tempuh</option><option value="route">Ikuti estimasi rute (per ruas, lalu lintas)</option></select>
+<label for="simMode">Mode simulasi</label><select id="simMode"><option value="speed">Kecepatan tetap</option><option value="time">Total waktu tempuh</option><option value="route">Ikuti estimasi rute (per ruas, lalu lintas)</option><option value="phone">Ikuti GPS HP (USB / adb)</option></select>
 <div id="simSpeedRow"><label for="simSpeed">Kecepatan (km/jam)</label><input id="simSpeed" type="number" min="5" max="200" step="5" value="80"></div>
 <div id="simMinutesRow"><label for="simMinutes">Waktu tempuh (menit)</label><input id="simMinutes" type="number" min="1" step="1" value="60"></div>
 <div class="fields"><div><label for="simRate">Percepatan</label><select id="simRate"><option value="1">1× (waktu nyata)</option><option value="2">2×</option><option value="5">5×</option><option value="10" selected>10×</option><option value="30">30×</option><option value="60">60×</option><option value="120">120×</option></select></div><div><label for="simDepart">Berangkat</label><input id="simDepart" type="time"></div></div>

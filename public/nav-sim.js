@@ -149,6 +149,7 @@
  function speedAt(s){
   if(mode()==='speed')return Math.max(1,Number($('simSpeed').value)||80)/3.6;
   if(mode()==='time')return sim.total/(Math.max(.1,Number($('simMinutes').value)||60)*60);
+  if(mode()==='phone'&&phone.speed>1)return phone.speed;
   return sim.stepSpeed[stepIndex(s)]||16.7;
  }
  // Waktu (detik simulasi) untuk menempuh s0 -> s1.
@@ -274,21 +275,52 @@
   if(sim.s>=sim.total-.01){sim.s=sim.total;draw(true);pause();say('Anda telah tiba di tujuan.');setStatus(`Tiba di tujuan · waktu tempuh ${hms(sim.elapsed)}.`,'ok');return;}
   requestAnimationFrame(tick);
  }
+ // ---------------- Ikuti GPS HP ----------------
+ // Posisi HP (adb dumpsys location via /api/phone) di-snap ke rute web, lalu HUD, daftar POI dan TTS berjalan seperti simulasi.
+ // shortcut: rute web harus sama dengan rute di HP (isi asal/tujuan yang sama); kalau beda, status menampilkan jarak keluar rute.
+ const phone={timer:null,speed:0,t0:0,first:true};
+ function snap(p){
+  const g=sim.route.geometry,c=sim.cum,kx=111195*Math.cos(rad(p.lat)),ky=111195;let best=Infinity,bs=sim.s;
+  for(let i=0;i<g.length-1;i++){
+   if(!phone.first&&c[i+1]<sim.s-500)continue; // maju di rute; rute yang melewati titik sama dua kali tidak loncat balik
+   const ax=(g[i][1]-p.lng)*kx,ay=(g[i][0]-p.lat)*ky,dx=(g[i+1][1]-g[i][1])*kx,dy=(g[i+1][0]-g[i][0])*ky,l2=dx*dx+dy*dy;
+   const t=l2?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/l2)):0,d=Math.hypot(ax+t*dx,ay+t*dy);
+   if(d<best){best=d;bs=c[i]+t*(c[i+1]-c[i]);}
+  }
+  return {s:bs,off:best};
+ }
+ async function pollPhone(){
+  try{
+   const r=await fetch('api/phone',{cache:'no-store'}),f=await r.json();if(!r.ok)throw Error(f.error||'HTTP '+r.status);
+   if(!sim.playing||mode()!=='phone')return;
+   const {s,off}=snap(f);phone.speed=f.speed||0;sim.s=s;sim.elapsed=(Date.now()-phone.t0)/1000;
+   if(phone.first){phone.first=false;markPassed();}
+   draw();checkAlerts();
+   const stale=f.ageMs>5000,warn=off>150||stale;
+   setStatus(`GPS HP (${f.provider}) · ${f.speed!=null?Math.round(f.speed*3.6)+' km/jam · ':''}${off>150?`${km(off)} di luar rute — samakan asal/tujuan dengan rute di HP`:`di rute, KM ${nf1.format(s/1000)}`}${stale?` · data ${Math.round(f.ageMs/1000)} dtk lalu (mock berhenti?)`:''}`,warn?'warn':'ok');
+   if(sim.s>=sim.total-30){pause();say('Anda telah tiba di tujuan.');setStatus('HP tiba di tujuan.','ok');}
+  }catch(e){setStatus('GPS HP gagal: '+e.message,'error');}
+ }
  function play(){
-  if(!sim.route)return;if(sim.s>=sim.total-.01)seek(0);
+  if(!sim.route)return;
+  if(mode()==='phone'){
+   sim.playing=true;phone.first=true;phone.t0=Date.now();$('simPlay').textContent='❚❚ Jeda';$('simPlay').classList.add('playing');
+   if($('followMe')?.checked)$('followMe').checked=false;
+   setStatus('Menghubungi HP…');pollPhone();phone.timer=setInterval(pollPhone,1000);return;
+  }if(sim.s>=sim.total-.01)seek(0);
   sim.playing=true;sim.last=performance.now();$('simPlay').textContent='❚❚ Jeda';$('simPlay').classList.add('playing');
   if($('followMe')?.checked)$('followMe').checked=false; // kamera mengikuti kendaraan simulasi, bukan GPS
   if(sim.s===0)checkAlerts();
   setStatus('Simulasi berjalan.','ok');requestAnimationFrame(tick);
  }
- function pause(){sim.playing=false;$('simPlay').textContent='▶ Mulai';$('simPlay').classList.remove('playing');}
+ function pause(){clearInterval(phone.timer);sim.playing=false;$('simPlay').textContent='▶ Mulai';$('simPlay').classList.remove('playing');}
  function stop(){pause();queue.length=0;if(talking&&ttsSupported)speechSynthesis.cancel();talking=false;if(sim.route)seek(0);}
  function seek(s){sim.s=Math.max(0,Math.min(sim.total,s));sim.elapsed=timeBetween(0,sim.s);markPassed();draw(true);}
  $('simPlay').onclick=()=>sim.playing?pause():play();
  $('simStop').onclick=()=>{stop();setStatus('Simulasi dihentikan, kembali ke asal.');};
  $('simProgress').oninput=()=>{if(sim.route)seek(sim.total*Number($('simProgress').value)/1000);};
  const syncMode=()=>{$('simSpeedRow').hidden=mode()!=='speed';$('simMinutesRow').hidden=mode()!=='time';if(sim.route){sim.elapsed=timeBetween(0,sim.s);draw(true);}};
- $('simMode').onchange=syncMode;syncMode();
+ $('simMode').onchange=()=>{pause();syncMode();};syncMode();
  $('simMinutes').oninput=()=>{$('simMinutes').dataset.touched='1';if(sim.route&&!sim.playing)draw(true);};
  $('simSpeed').oninput=()=>{if(sim.route&&!sim.playing)draw(true);};
  $('simFollow').onchange=()=>{if($('simFollow').checked&&sim.route)draw(true);};
