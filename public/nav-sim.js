@@ -101,7 +101,7 @@
   return {...pos,lat:pos.lat+g()*sp/111195,lng:pos.lng+g()*sp/(111195*Math.cos(rad(pos.lat))),heading:(pos.heading+g()*sh+360)%360};
  }
  const numberIn=(id,def,min,max)=>{const v=Number($(id).value);return Number.isFinite(v)&&$(id).value!==''?Math.min(max,Math.max(min,v)):def;};
- const detectOpts=()=>({radius:numberIn('simAlertDist',500,10,20000),tolerance:numberIn('simTolerance',90,0,180)});
+ const detectOpts=()=>({radius:numberIn('simAlertDist',2000,10,20000),tolerance:numberIn('simTolerance',90,0,180)});
  function computeItems(){
   sim.items=[];sim.candidates=[];if(!sim.route)return renderItems();
   const g=sim.route.geometry,cats=new Set(alertCats()),o=detectOpts(),start={lat:g[0][0],lng:g[0][1]},end={lat:g[g.length-1][0],lng:g[g.length-1][1]};
@@ -109,7 +109,7 @@
   const padLat=o.radius/111195,padLng=padLat/Math.cos(rad((minLat+maxLat)/2));
   sim.candidates=app.pois().filter(p=>cats.has(p.category)&&p.lat>=minLat-padLat&&p.lat<=maxLat+padLat&&p.lng>=minLng-padLng&&p.lng<=maxLng+padLng
    &&!(p.category==='gerbang'&&(distanceM(start,p)<=GATE_END_M||distanceM(end,p)<=GATE_END_M)));
-  const found=new Map(),evidence=algo()==='evidence',det=evidence?createDetector({radius:o.radius,ambiguous:$('simAmbiguous').value}):null;
+  const found=new Map(),evidence=algo()==='evidence',det=evidence?createDetector({radius:o.radius,ambiguous:$('simAmbiguous').value,coneDeg:numberIn('simCone',4,0,60),coneMode:$('simConeMode').value}):null;
   sim.trace=[];
   for(let s=0;;s=Math.min(sim.total,s+STEP_M)){
    const pos=fixAt(s),dLat=o.radius/111195,dLng=dLat/Math.cos(rad(pos.lat));
@@ -138,7 +138,7 @@
  }
  window.addEventListener('pois-loaded',()=>{refreshNames();if(sim.route){computeItems();markPassed();}});
  const redetect=()=>{computeItems();markPassed();if(sim.route)draw(true);};
- for(const id of ['simAlertCats','simAlertDist','simTolerance','simAlgo','simAmbiguous','simNoise','simPosNoise'])$(id).onchange=redetect;
+ for(const id of ['simAlertCats','simAlertDist','simTolerance','simAlgo','simAmbiguous','simCone','simConeMode','simNoise','simPosNoise'])$(id).onchange=redetect;
  const circleStyle=()=>{const o=numberIn('simCircleOpacity',15,0,100)/100,c=$('simCircleColor').value;$('simCircleOpacityText').textContent=Math.round(o*100)+'%';return {color:c,weight:2,opacity:Math.min(1,o+.35),fillColor:c,fillOpacity:o};};
  $('simCircleColor').oninput=$('simCircleOpacity').oninput=()=>{const st=circleStyle();sim.circle?.setStyle(st);};
  $('simLines').onchange=()=>{if(sim.route)draw(true);};
@@ -197,7 +197,12 @@
   const t=sim.trace?.[Math.min(sim.trace.length-1,Math.floor(sim.s/STEP_M))];
   if(t)pos={...pos,lat:t.pos.lat,lng:t.pos.lng,heading:t.pos.heading}; // fix (dengan noise) yang dipakai deteksi
   L.polyline([offset(pos,pos.heading+180,o.radius),offset(pos,pos.heading,o.radius*1.5)],{...dash,color:'#0d47a1',dashArray:null}).addTo(sim.debug);
-  if(t?.res)return drawEvidence(pos,t.res,dash);
+  if(t?.res){
+   // Kerucut: dua garis ±coneDeg dari heading yang dihaluskan; POI di antaranya dianggap "di depan".
+   const cone=numberIn('simCone',4,0,60),h=t.res.find(r=>Number.isFinite(r.heading))?.heading??pos.heading;
+   if(cone>0&&algo()==='evidence')for(const sgn of [-1,1])L.polyline([[pos.lat,pos.lng],offset(pos,h+sgn*cone,o.radius)],{...dash,color:'#7048e8',dashArray:'10 6'}).addTo(sim.debug);
+   return drawEvidence(pos,t.res,dash);
+  }
   for(const p of sim.candidates||[]){
    if(Math.abs(p.lat-pos.lat)>o.radius/111195*1.2)continue;
    const r=detect(pos,pos.heading,p,o);if(r.reason==='radius')continue;
@@ -215,7 +220,7 @@
   for(const r of res){
    const color={ok:'#138064',sudah:'#138064',mengumpulkan:'#d9a400',ragu:'#e8590c'}[r.reason]||'#c92a2a';
    const f=v=>Number.isFinite(v)?Math.round(v):'–';
-   const tip=`${esc(r.poi.name)}: ${EVIDENCE_TEXT[r.reason]||r.reason}<br>D ${km(r.distance)} · α ${f(r.alpha)}° · miss ${f(r.miss)} m`+
+   const tip=`${esc(r.poi.name)}: ${EVIDENCE_TEXT[r.reason]||r.reason}${r.via?` · lewat ${r.via}`:''}<br>D ${km(r.distance)} · α ${f(r.alpha)}° · miss ${f(r.miss)} m`+
     (r.evidence!=null?` · bukti ${f(r.evidence)} m`:'')+(r.laneMean!=null?` · selisih bearing rata-rata ${f(r.laneMean)}°`:'');
    L.polyline([[pos.lat,pos.lng],[r.poi.lat,r.poi.lng]],{...dash,color,dashArray:r.reason==='mengumpulkan'?'2 6':dash.dashArray,weight:3}).bindTooltip(tip).addTo(sim.debug);
   }

@@ -99,7 +99,10 @@ Algoritma tidak memutuskan dari satu momen; ia mengumpulkan bukti dulu. Tiga pri
 
 **Empat pemeriksaan pada setiap fix**, selama kendaraan di dalam radius POI:
 
-1. **Di lintasan?** `α` = selisih heading (rata-rata 120 m terakhir) dengan arah ke POI; `miss = D · sin α` = jarak POI dari garis laju kendaraan. Lolos bila `miss ≤ 100 m`, atau saat `D > 1 km` cukup `α ≤ 8°` (kriteria jauh).
+1. **Di lintasan?** `α` = selisih heading (rata-rata 120 m terakhir) dengan arah ke POI; `miss = D · sin α` = jarak POI dari garis laju kendaraan. Lolos lewat salah satu:
+   - **koridor**: `miss ≤ 100 m`;
+   - **jauh**: `D > 1 km` dan `α ≤ 8°`;
+   - **kerucut**: `α ≤ 30°`. Dua garis ±30° dari heading membentuk kerucut; POI di dalamnya dianggap di depan. Saat kendaraan mulai menikung, POI setelah belokan sudah masuk kerucut sebelum masuk koridor, jadi bukti mulai terkumpul lebih awal.
 
    ```
                             POI ●   ← miss kecil: di lintasan
@@ -124,6 +127,16 @@ Algoritma tidak memutuskan dari satu momen; ia mengumpulkan bukti dulu. Tiga pri
    | 75°–105° | **zona ragu**: disembunyikan (default) atau ditampilkan, pilihan "Zona ragu" |
 
    POI dengan beberapa bearing simulasi memakai bearing dengan rata-rata terkecil. POI tanpa bearing cukup lolos pemeriksaan 1–3.
+
+**Kerucut: polos vs konvergen.** Kerucut polos juga menangkap POI di jalan sejajar (±30° ⇒ POI hingga ±900 m di samping garis laju saat D ≈ 2 km). Karena POI hanya ada di jalan tol, ini diterima dan mode polos jadi default. Mode **konvergen** (`coneMode: 'converge'`) hanya menghitung POI di kerucut bila `miss` mengecil ≥ 10 m dibanding 100 m perjalanan sebelumnya: di belokan heading berputar ke POI sehingga miss mengecil, di jalan sejajar miss tetap. Konvergen menolak jalan sejajar, tetapi peringatan di jalan lurus dengan GPS berisik jadi lebih lambat.
+
+| Varian | Belokan 90°: sisa jarak ke POI saat peringatan | Jalan sejajar yang lolos | Replay σ 0: p10 / median | Replay σ 10: p10 / median |
+| --- | --- | --- | --- | --- |
+| Tanpa kerucut (`coneDeg: 0`) | 560 m | ≤ 250 m | 538 / 1619 m | 372 / 1080 m |
+| Kerucut ±30° polos (default) | 800 m | ≤ 900 m | 1143 / 1709 m | 1344 / 1705 m |
+| Kerucut ±30° konvergen | 800 m | ≤ 250 m | 1080 / 1680 m | 736 / 1388 m |
+
+Skenario belokan: lurus 2,4 km, belok 90° sepanjang 900 m, POI 700 m setelah belokan. Semua varian 0% peringatan salah pada replay. Kerucut tidak bisa membantu selama kendaraan masih lurus sebelum belokan; arah belokan belum diketahui. Jangan perlebar kerucut tanpa menguji kasus simpang seperti 184721.
 
 **Siklus hidup satu POI:**
 
@@ -159,9 +172,12 @@ Algoritma tidak memutuskan dari satu momen; ia mengumpulkan bukti dulu. Tiga pri
 | --- | --- | --- | --- |
 | travoy_lib sekarang (sekali saat masuk radius) | 100% | 17% / 17% / 17% | ±1,9 km |
 | Garis potong | 100% | 17% / 22% / 27% | ±1,5–1,9 km |
-| Continuous Evidence | 87–88% | 0% / 0% / 0% | ±1,1–1,6 km |
+| Continuous Evidence tanpa kerucut | 87–88% | 0% / 0% / 0% | ±1,1–1,6 km |
+| Continuous Evidence + kerucut ±30° (default) | 93–100%* | 0% / 0% / 0% | ±1,7 km |
 
-**Harga yang dibayar:** peringatan lebih lambat, terutama di tikungan (menunggu POI benar-benar di depan); POI yang bearing datanya berlawanan dengan arah jalan sebenarnya terlewat (rev:184735); kriteria jauh dapat meloloskan POI di jalan sejajar ±250 m (bisa dimatikan dengan `farAlphaDeg: -1`, peringatan jadi lebih lambat); semua ambang (100 m, 8°, 150 m, 75°/105°) baru diuji pada satu rute.
+\* Naiknya recall karena rev:184735 kadang ikut lolos: sampel tambahan di tikungan menggeser rata-rata selisih bearing. Ini efek samping, bukan perbaikan.
+
+**Harga yang dibayar:** peringatan lebih lambat, terutama di tikungan (menunggu POI benar-benar di depan); POI yang bearing datanya berlawanan dengan arah jalan sebenarnya terlewat (rev:184735); kriteria jauh dan kerucut dapat meloloskan POI di jalan sejajar (lihat di atas); semua ambang (100 m, 8°, 30°, 150 m, 75°/105°) baru diuji pada satu rute.
 
 **Parameter** (`createDetector(opts)`, default di `poiEvidence.DEFAULTS`):
 
@@ -171,12 +187,14 @@ Algoritma tidak memutuskan dari satu momen; ia mengumpulkan bukti dulu. Tiga pri
 | `headingWindowM` | 120 m | Panjang perjalanan untuk merata-rata heading |
 | `missMaxM` | 100 m | Batas jarak POI dari garis laju |
 | `farM`, `farAlphaDeg` | 1000 m, 8° | Kriteria jauh; `farAlphaDeg: -1` mematikannya |
+| `coneDeg` | 30° | Setengah sudut kerucut; `0` mematikannya |
+| `coneMode`, `convergeM` | `'plain'`, 10 m | `'plain'` atau `'converge'` (miss harus mengecil ≥ `convergeM`) |
 | `approachBaseM` | 100 m | Pembanding jarak untuk cek mendekat |
 | `evidenceM` | 150 m | Panjang bukti berturut-turut |
 | `laneOkDeg`, `laneRejectDeg` | 75°, 105° | Batas jalur sendiri / seberang |
 | `ambiguous` | `'hide'` | Zona ragu: `'hide'` atau `'show'` |
 
-**Noise heading / posisi (σ)** menambah galat acak deterministik per sampel (20 m) ke kedua algoritma, untuk meniru GPS. Dengan "Tampilkan garis…" aktif, mode bukti menggambar garis kendaraan → POI: hijau peringatan, kuning mengumpulkan bukti, oranye zona ragu, merah ditolak; tooltip menampilkan D, α, miss, bukti, dan selisih bearing rata-rata.
+**Noise heading / posisi (σ)** menambah galat acak deterministik per sampel (20 m) ke kedua algoritma, untuk meniru GPS. Dengan "Tampilkan garis…" aktif, mode bukti menggambar kerucut (dua garis ungu putus-putus) dan garis kendaraan → POI: hijau peringatan, kuning mengumpulkan bukti, oranye zona ragu, merah ditolak; tooltip menampilkan lewat koridor / jauh / kerucut, D, α, miss, bukti, dan selisih bearing rata-rata. "Sudut kerucut" dan "Mode kerucut" mengatur kerucut.
 
 **Replay berlabel** membandingkan ketiga algoritma pada rute + POI berlabel:
 

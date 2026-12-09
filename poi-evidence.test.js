@@ -49,15 +49,44 @@ test('satu fix berisik tidak cukup memicu alert', () => {
   // Jalan ke barat; POI 250 m di samping garis laju. Pada s=1000 m satu fix heading-nya melenceng 14° tepat ke arah POI.
   const p = { id: 'e', ...at(-500, -250), bearing: 270 };
   const spike = s => (s === 1000 ? -14 : 0);
-  assert.equal(run(drive(1500, 0, -1500, 0, 20, spike), p, { farAlphaDeg: -1 }).alert, undefined);
+  assert.equal(run(drive(1500, 0, -1500, 0, 20, spike), p, { farAlphaDeg: -1, coneDeg: 0 }).alert, undefined);
 });
 
-test('batasan diketahui: kriteria jauh (α ≤ 8° saat D > 1 km) meloloskan jalan sejajar 250 m', () => {
-  // Didokumentasikan, bukan diharapkan: kriteria jauh memberi peringatan lebih awal (median ±1.5 km vs ±0.85 km
-  // pada replay), dengan risiko POI di jalan sejajar ±280 m dari garis laju saat D ≈ 2 km.
+test('batasan diketahui: kriteria jauh dan kerucut meloloskan jalan sejajar 250 m', () => {
+  // Didokumentasikan, bukan diharapkan: keduanya memberi peringatan lebih awal, dengan risiko POI di jalan
+  // sejajar. Diterima karena POI hanya ada di jalan tol.
   const fixes = drive(1500, 0, -1500, 0), p = { id: 'e2', ...at(-500, -250), bearing: 270 };
-  assert.ok(run(fixes, p).alert, 'default: lolos lewat kriteria jauh');
-  assert.equal(run(fixes, p, { farAlphaDeg: -1 }).alert, undefined, 'tanpa kriteria jauh: ditolak');
+  assert.ok(run(fixes, p, { coneDeg: 0 }).alert, 'kriteria jauh saja: lolos');
+  assert.ok(run(fixes, p, { farAlphaDeg: -1 }).alert, 'kerucut saja: lolos');
+  assert.equal(run(fixes, p, { farAlphaDeg: -1, coneDeg: 0 }).alert, undefined, 'hanya koridor: ditolak');
+});
+
+// Jalan ke barat 2.4 km, belok kiri 90° sepanjang 900 m, lalu ke selatan; POI 700 m setelah belokan, bearing 180.
+function bend() {
+  const fixes = []; let x = 3000, y = 0, h = 270;
+  const parts = [{ len: 2400, turn: 0 }, { len: 900, turn: -90 }, { len: 1500, turn: 0 }];
+  for (const { len, turn } of parts) for (let i = 0, n = len / 20; i < n; i++) {
+    fixes.push({ ...at(x, y), heading: (h + 360) % 360, s: fixes.length * 20 });
+    h += turn / n; x += 20 * Math.sin(h * Math.PI / 180); y += 20 * Math.cos(h * Math.PI / 180);
+  }
+  const poiAt = (2400 + 900 + 700) / 20;
+  return { fixes, poi: { id: 'bend', lat: fixes[poiAt].lat, lng: fixes[poiAt].lng, bearing: 180 }, poiS: poiAt * 20 };
+}
+const remaining = (b, opts) => { const det = createDetector({ radius: 2000, ...opts }); for (const f of b.fixes) if (det.update(f, [b.poi]).some(r => r.alert)) return b.poiS - f.s; return null; };
+
+test('kerucut: POI setelah belokan terdeteksi lebih awal', () => {
+  const b = bend(), off = remaining(b, { coneDeg: 0 }), plain = remaining(b, {}), conv = remaining(b, { coneMode: 'converge' });
+  assert.ok(off != null && plain != null && conv != null);
+  assert.ok(plain >= off + 200, `polos ${plain} m vs tanpa kerucut ${off} m`);
+  assert.ok(conv >= off + 200, `konvergen ${conv} m vs tanpa kerucut ${off} m`);
+  const det = createDetector({ radius: 2000 });
+  assert.ok(b.fixes.flatMap(f => det.update(f, [b.poi])).some(r => r.via === 'kerucut'));
+});
+
+test('kerucut konvergen menolak jalan sejajar yang diloloskan kerucut polos', () => {
+  const fixes = drive(2500, 0, -500, 0), p = { id: 'par', ...at(0, -400), bearing: 270 };
+  assert.ok(run(fixes, p).alert, 'polos: lolos');
+  assert.equal(run(fixes, p, { coneMode: 'converge' }).alert, undefined, 'konvergen: ditolak');
 });
 
 test('zona ragu: default disembunyikan, ambiguous:show menampilkan', () => {
@@ -90,7 +119,11 @@ test('replay rute Notion (JORR–Jagorawi): tanpa alert salah, 184721 tidak pern
   for (const step of [20, 60]) {
     const r = evaluate(fixture, { step }).continuousEvidence;
     assert.equal(r.fp, 0, `step ${step}: ${JSON.stringify(r.errors)}`);
-    // Satu-satunya yang terlewat: rev:184735, bearing data JORR E A (15°) ±100° dari arah jalan sebenarnya.
-    assert.deepEqual(Object.keys(r.errors), ['terlewat rev:184735']);
+    // Satu-satunya yang bisa terlewat: rev:184735, bearing data JORR E A (15°) ±100° dari arah jalan sebenarnya.
+    assert.ok(Object.keys(r.errors).every(k => k === 'terlewat rev:184735'), JSON.stringify(r.errors));
+    for (const coneMode of ['plain', 'converge']) assert.equal(evaluate(fixture, { step, algos: { x: (f, p, radius) => {
+      const det = createDetector({ radius, coneMode });
+      for (const fx of f) if (det.update(fx, [p]).some(q => q.alert)) return 0;
+      return null; } } }).x.fp, 0, `step ${step} ${coneMode}`);
   }
 });
