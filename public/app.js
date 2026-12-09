@@ -71,10 +71,12 @@ function ttsBlock(p){
  box.append(head,out,btn,note);return box;
 }
 function compassDial(b,color){return `<svg class="dial" width="56" height="56" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="25" fill="#f4f7fb" stroke="#c9d6e3"/><text x="28" y="11" text-anchor="middle" font-size="8" font-weight="700" fill="#c92a2a">U</text><text x="49" y="31" text-anchor="middle" font-size="7" fill="#687b90">T</text><text x="28" y="52" text-anchor="middle" font-size="7" fill="#687b90">S</text><text x="7" y="31" text-anchor="middle" font-size="7" fill="#687b90">B</text><g transform="rotate(${b} 28 28)"><path d="M28 12L34 38L28 34L22 38Z" fill="${color}" stroke="white" stroke-width="1.2"/></g></svg>`;}
+const legendDetected=document.createElement('span');legendDetected.className='legend-item';legendDetected.innerHTML='<span class="mini-icon detected-swatch"></span>Terdeteksi (simulasi)';
 for(const [type,def] of Object.entries(defs)){
  const label=document.createElement('label');label.className='cat';label.innerHTML=`<input type="checkbox" value="${type}" checked>${badge(type)}<span>${def.label}</span><span class="cat-count" id="count-${type}">—</span>`;$('categories').append(label);
  const span=document.createElement('span');span.className='legend-item';span.innerHTML=badge(type)+def.label;$('legendItems').append(span);
 }
+$('legendItems').append(legendDetected);
 if(typeof L==='undefined'){error('Leaﬂet gagal dimuat. Periksa koneksi internet dan buka ulang aplikasi.');$('mapStatus').textContent='Peta belum tersedia';}else{
  const map=L.map('map',{zoomControl:false}).setView([-2,118],5);L.control.zoom({position:'bottomright'}).addTo(map);L.control.scale({imperial:false}).addTo(map);
  const base=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
@@ -144,12 +146,18 @@ if(typeof L==='undefined'){error('Leaﬂet gagal dimuat. Periksa koneksi interne
  locate.addTo(map);
  try{if(localStorage.getItem('trackMe')==='1'){$('trackMe').checked=true;$('trackMe').onchange();}}catch{}
  const markers=L.featureGroup().addTo(map),arrows=L.featureGroup().addTo(map),routes=L.featureGroup().addTo(map);
- let all=[],serverPois=[],mocks=[],shown=[],groups=[],requestNumber=0; // all = data server (serverPois) + POI mock (mock-poi.js)
+ let all=[],serverPois=[],mocks=[],shown=[],groups=[],requestNumber=0,detected=new Set(),groupMarkers=[]; // all = data server (serverPois) + POI mock (mock-poi.js)
  // Ikon event + tag arah mata angin di sebelah kanannya (satu tag per jalur/bearing berbeda).
+ // POI yang sudah memicu peringatan di simulasi (petaApp.setDetected) digambar dengan warna "terdeteksi".
+ const isDetected=g=>g.pois.some(p=>detected.has(p.key));
+ function setDetected(keys){
+  const next=new Set(keys),before=detected;detected=next;
+  for(const {g,m} of groupMarkers)if(g.pois.some(p=>before.has(p.key))!==g.pois.some(p=>next.has(p.key)))m.setIcon(markerIcon(g));
+ }
  function markerIcon(g){
   const types=[...new Set(g.pois.map(p=>p.category))],width=types.length*38+(types.length-1)*4,seen=new Set();
   const tags=g.pois.filter(isEvent).filter(p=>{const k=p.category+'|'+p.bearing;if(seen.has(k))return false;seen.add(k);return true;}).map(compassTag).join('');
-  return L.divIcon({className:'poi-icon',html:`<div class="marker-icons" style="width:${width}px">${types.map(t=>`<span class="map-icon" style="background:${defs[t].color}">${svg(t)}</span>`).join('')}${tags?`<div class="compass-tags">${tags}</div>`:''}</div>`,iconSize:[width,38],iconAnchor:[width/2,19],popupAnchor:[0,-20]});
+  return L.divIcon({className:'poi-icon',html:`<div class="marker-icons" style="width:${width}px">${types.map(t=>`<span class="map-icon${isDetected(g)?' detected':''}" style="background:${defs[t].color}">${svg(t)}</span>`).join('')}${tags?`<div class="compass-tags">${tags}</div>`:''}</div>`,iconSize:[width,38],iconAnchor:[width/2,19],popupAnchor:[0,-20]});
  }
  function arrowIcon(deg,color,atPoi){const size=atPoi?150:44,c=size/2,path=atPoi?'M75 6 L83 22 L75 18 L67 22 Z':'M22 3 L35 36 L22 29 L9 36 Z';return L.divIcon({className:'poi-icon',html:`<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><g transform="rotate(${deg} ${c} ${c})"><path d="${path}" fill="${color}" stroke="white" stroke-width="1.6"/></g></svg>`,iconSize:[size,size],iconAnchor:[c,c]});}
  function drawRoutes(p){routes.clearLayers();for(const a of p.simulations)if(a.geometry.length>1)L.polyline(a.geometry,{color:defs[p.category].color,weight:5,opacity:.7}).addTo(routes);}
@@ -180,7 +188,7 @@ if(typeof L==='undefined'){error('Leaﬂet gagal dimuat. Periksa koneksi interne
  function render(autoFit=false){const cats=new Set([...$('categories').querySelectorAll('input:checked')].map(el=>el.value)),q=$('search').value.trim().toLowerCase();
   shown=all.filter(p=>cats.has(p.category)&&(!$('highway').value||p.highway===$('highway').value)&&(!$('route').value||p.route===$('route').value)&&($('bearingFilter').value==='all'||($('bearingFilter').value==='yes'?hasBearing(p):!hasBearing(p)))&&(!q||[p.name,p.id,p.highway,p.highwayName,p.event?.arah,p.event?.jenis].some(v=>String(v).toLowerCase().includes(q))));
   groups=locations(shown);markers.clearLayers();arrows.clearLayers();routes.clearLayers();$('list').replaceChildren();$('poiCount').textContent=shown.length.toLocaleString('id-ID');$('locationCount').textContent=groups.length.toLocaleString('id-ID');$('listInfo').textContent=`${Math.min(shown.length,100)} dari ${shown.length}`;
-  const lookup=new Map();for(const g of groups){const m=L.marker([g.lat,g.lng],{icon:markerIcon(g),title:g.pois.map(p=>`${defs[p.category].label}: ${p.name}`).join(' / ')}).bindPopup(()=>popup(g),{maxWidth:340}).addTo(markers);g.pois.forEach(p=>lookup.set(p.key,m));}
+  const lookup=new Map();groupMarkers=[];for(const g of groups){const m=L.marker([g.lat,g.lng],{icon:markerIcon(g),title:g.pois.map(p=>`${defs[p.category].label}: ${p.name}`).join(' / ')}).bindPopup(()=>popup(g),{maxWidth:340}).addTo(markers);groupMarkers.push({g,m});g.pois.forEach(p=>lookup.set(p.key,m));}
   for(const p of shown.slice(0,100)){const btn=document.createElement('button');btn.className='item';btn.innerHTML=`${badge(p.category)}<span class="text"><b>${esc(p.name)}</b><small>${defs[p.category].label} · ${esc(p.route||'—')} · ${bearingText(p)}</small></span>`;btn.onclick=()=>{map.setView([p.lat,p.lng],16);lookup.get(p.key).openPopup();if(p.simulations.length)drawRoutes(p);};$('list').append(btn);}
   if(!shown.length){const el=document.createElement('div');el.className='empty';el.textContent='Tidak ada POI sesuai filter. Pilih jenis POI atau ubah pencarian.';$('list').append(el);}
   $('mapStatus').textContent=`${groups.length} lokasi · ${shown.length} POI${$('showArrows').checked&&map.getZoom()<12?' · Perbesar peta untuk melihat panah':''}`;
@@ -203,6 +211,6 @@ if(typeof L==='undefined'){error('Leaﬂet gagal dimuat. Periksa koneksi interne
  map.on('zoomend',()=>{refreshArrows();$('mapStatus').textContent=`${groups.length} lokasi · ${shown.length} POI${$('showArrows').checked&&map.getZoom()<12?' · Perbesar peta untuk melihat panah':''}`;});
  // POI mock dari mock-poi.js digabung ke data; deteksi simulasi ikut diperbarui lewat event pois-loaded.
  function setMocks(list){mocks=list;all=[...serverPois,...mocks];for(const type of Object.keys(defs))$('count-'+type).textContent=all.filter(p=>p.category===type).length;render(false);window.dispatchEvent(new Event('pois-loaded'));}
- window.petaApp={map,pois:()=>all,setMocks};
+ window.petaApp={map,pois:()=>all,setMocks,setDetected};
  load();
 }

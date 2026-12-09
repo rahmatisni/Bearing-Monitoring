@@ -75,7 +75,7 @@
  }
  $('simRoute').onclick=loadRoute;
  for(const id of ['simOrigin','simDest'])$(id).onkeydown=e=>{if(e.key==='Enter')loadRoute();};
- $('simClear').onclick=()=>{stop();layer.clearLayers();sim.route=null;$('simPanel').hidden=true;$('navHud').hidden=true;simLocation=null;setStatus('Rute dihapus.');};
+ $('simClear').onclick=()=>{stop();layer.clearLayers();sim.route=null;markDetected();$('simPanel').hidden=true;$('navHud').hidden=true;simLocation=null;setStatus('Rute dihapus.');};
 
  // ---------------- POI di sepanjang rute ----------------
  // Kategori peringatan dipilih per kategori (checkbox); gerbang bisa dipilih sendiri.
@@ -86,10 +86,20 @@
   $('simAlertCats').append(l);
  }
  const alertCats=()=>[...$('simAlertCats').querySelectorAll('input:checked')].map(i=>i.value);
- // Deteksi POI: skema heading kendaraan vs bearing POI (lihat poi-detect.js):
- // radius haversine + toleransi heading + aturan garis potong. Dievaluasi tiap STEP_M di sepanjang rute;
- // titik pertama POI lolos = titik peringatan (it.along). Gerbang di titik asal/tujuan tidak diumumkan.
- const STEP_M=20,GATE_END_M=150,{detect}=window.poiDetect;
+ // Deteksi POI, dua algoritma (pilihan "Algoritma deteksi"):
+ //  - potong: heading kendaraan vs bearing POI + aturan garis potong (poi-detect.js); fix pertama yang lolos.
+ //  - evidence: Continuous Evidence (poi-evidence.js); alert bila POI konsisten di lintasan, mendekat, dan jalurnya cocok.
+ // Dievaluasi tiap STEP_M di sepanjang rute; titik peringatan = it.along. Gerbang di titik asal/tujuan tidak diumumkan.
+ // Noise heading/posisi (σ) disimulasikan deterministik per sampel, agar hasil bisa diulang dan dibandingkan.
+ const STEP_M=20,GATE_END_M=150,{detect}=window.poiDetect,{createDetector}=window.poiEvidence;
+ const algo=()=>$('simAlgo').value;
+ const noiseRng=i=>{let a=(i+1)*2654435761>>>0;return ()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};};
+ function fixAt(s){
+  const pos=positionAt(s),sh=numberIn('simNoise',0,0,30),sp=numberIn('simPosNoise',0,0,50);
+  if(!sh&&!sp)return pos;
+  const r=noiseRng(Math.round(s/STEP_M)),g=()=>Math.sqrt(-2*Math.log(1-r()))*Math.cos(2*Math.PI*r());
+  return {...pos,lat:pos.lat+g()*sp/111195,lng:pos.lng+g()*sp/(111195*Math.cos(rad(pos.lat))),heading:(pos.heading+g()*sh+360)%360};
+ }
  const numberIn=(id,def,min,max)=>{const v=Number($(id).value);return Number.isFinite(v)&&$(id).value!==''?Math.min(max,Math.max(min,v)):def;};
  const detectOpts=()=>({radius:numberIn('simAlertDist',500,10,20000),tolerance:numberIn('simTolerance',90,0,180)});
  function computeItems(){
@@ -99,12 +109,17 @@
   const padLat=o.radius/111195,padLng=padLat/Math.cos(rad((minLat+maxLat)/2));
   sim.candidates=app.pois().filter(p=>cats.has(p.category)&&p.lat>=minLat-padLat&&p.lat<=maxLat+padLat&&p.lng>=minLng-padLng&&p.lng<=maxLng+padLng
    &&!(p.category==='gerbang'&&(distanceM(start,p)<=GATE_END_M||distanceM(end,p)<=GATE_END_M)));
-  const found=new Map();
+  const found=new Map(),evidence=algo()==='evidence',det=evidence?createDetector({radius:o.radius,ambiguous:$('simAmbiguous').value}):null;
+  sim.trace=[];
   for(let s=0;;s=Math.min(sim.total,s+STEP_M)){
-   const pos=positionAt(s),dLat=o.radius/111195,dLng=dLat/Math.cos(rad(pos.lat));
-   for(const p of sim.candidates){
-    if(found.has(p.key)||Math.abs(p.lat-pos.lat)>dLat||Math.abs(p.lng-pos.lng)>dLng)continue;
-    const r=detect(pos,pos.heading,p,o);if(r.ok)found.set(p.key,{p,along:s,distance:r.distance,reason:r.reason});
+   const pos=fixAt(s),dLat=o.radius/111195,dLng=dLat/Math.cos(rad(pos.lat));
+   const near=sim.candidates.filter(p=>Math.abs(p.lat-pos.lat)<=dLat&&Math.abs(p.lng-pos.lng)<=dLng);
+   if(evidence){
+    const res=det.update(pos,near);sim.trace.push({pos,res});
+    for(const r of res)if(r.alert&&!found.has(r.key))found.set(r.key,{p:r.poi,along:s,distance:r.distance,reason:r.reason});
+   }else{
+    sim.trace.push({pos});
+    for(const p of near){if(found.has(p.key))continue;const r=detect(pos,pos.heading,p,o);if(r.ok)found.set(p.key,{p,along:s,distance:r.distance,reason:r.reason});}
    }
    if(s>=sim.total)break;
   }
@@ -113,17 +128,17 @@
  function renderItems(){
   const box=$('simItems');box.replaceChildren();
   $('simItemsInfo').textContent=sim.items.length?`${sim.items.length} POI`:'';
-  if(!sim.items.length){const e=document.createElement('div');e.className='empty';e.textContent=sim.route?(alertCats().length?'Tidak ada POI yang lolos deteksi (radius, toleransi heading, garis potong) di sepanjang rute.':'Pilih minimal satu kategori peringatan.'):'Belum ada rute.';box.append(e);return;}
+  if(!sim.items.length){const e=document.createElement('div');e.className='empty';e.textContent=sim.route?(alertCats().length?`Tidak ada POI yang lolos deteksi (${algo()==='evidence'?'Continuous Evidence':'radius, toleransi heading, garis potong'}) di sepanjang rute.`:'Pilih minimal satu kategori peringatan.'):'Belum ada rute.';box.append(e);return;}
   for(const it of sim.items.slice(0,60)){
    const b=document.createElement('button');b.className='item'+(it.p.category==='gerbang'?' gate':'');b.type='button';
-   b.innerHTML=`${badge(it.p.category)}<span class="text"><b>${esc(it.p.name)}</b><small>Terdeteksi di KM rute ${nf1.format(it.along/1000)} (${km(it.distance)}${it.reason==='sejajar'?', sejajar':it.reason==='tanpa-bearing'?', tanpa bearing':''}) · ${defs[it.p.category].label}${it.p.route?' · jalur '+esc(it.p.route):''}</small></span>`;
+   b.innerHTML=`${badge(it.p.category)}<span class="text"><b>${esc(it.p.name)}</b><small>Terdeteksi di KM rute ${nf1.format(it.along/1000)} (${km(it.distance)}${it.reason==='sejajar'?', sejajar':it.reason==='tanpa-bearing'?', tanpa bearing':it.reason==='ragu'?', zona ragu':''}) · ${defs[it.p.category].label}${it.p.route?' · jalur '+esc(it.p.route):''}</small></span>`;
    b.onclick=()=>{seek(Math.max(0,it.along-200));};
    box.append(b);
   }
  }
  window.addEventListener('pois-loaded',()=>{refreshNames();if(sim.route){computeItems();markPassed();}});
  const redetect=()=>{computeItems();markPassed();if(sim.route)draw(true);};
- $('simAlertCats').onchange=redetect;$('simAlertDist').onchange=redetect;$('simTolerance').onchange=redetect;
+ for(const id of ['simAlertCats','simAlertDist','simTolerance','simAlgo','simAmbiguous','simNoise','simPosNoise'])$(id).onchange=redetect;
  const circleStyle=()=>{const o=numberIn('simCircleOpacity',15,0,100)/100,c=$('simCircleColor').value;$('simCircleOpacityText').textContent=Math.round(o*100)+'%';return {color:c,weight:2,opacity:Math.min(1,o+.35),fillColor:c,fillOpacity:o};};
  $('simCircleColor').oninput=$('simCircleOpacity').oninput=()=>{const st=circleStyle();sim.circle?.setStyle(st);};
  $('simLines').onchange=()=>{if(sim.route)draw(true);};
@@ -157,8 +172,13 @@
   let a=lo,b=hi;while(b<g.length-1&&c[b]-c[a]<3)b++;while(a>0&&c[b]-c[a]<3)a--; // arah dari segmen yang tidak terlalu pendek
   return {lat:g[lo][0]+(g[hi][0]-g[lo][0])*t,lng:g[lo][1]+(g[hi][1]-g[lo][1])*t,index:lo,heading:bearingBetween({lat:g[a][0],lng:g[a][1]},{lat:g[b][0],lng:g[b][1]})};
  }
+ // Warnai marker POI yang titik peringatannya sudah dilewati kendaraan.
+ function markDetected(){
+  const keys=sim.route?sim.items.filter(it=>it.along<=sim.s).map(it=>it.p.key):[],sig=keys.join('|');
+  if(sig===sim.detectedSig)return;sim.detectedSig=sig;app.setDetected(keys);
+ }
  function draw(force=false){
-  const pos=positionAt(sim.s),ll=[pos.lat,pos.lng];
+  const pos=positionAt(sim.s),ll=[pos.lat,pos.lng];markDetected();
   sim.car.setLatLng(ll);const rot=sim.car.getElement()?.querySelector('.sim-car-rot');if(rot)rot.style.transform=`rotate(${pos.heading}deg)`;
   simLocation={lat:pos.lat,lng:pos.lng,accuracy:0,at:Date.now(),sim:true};
   const now=performance.now();
@@ -174,7 +194,10 @@
  function drawDetection(pos){
   sim.debug.clearLayers();if(!$('simLines').checked)return;
   const o=detectOpts(),dash={weight:2,dashArray:'6 5',interactive:false};
+  const t=sim.trace?.[Math.min(sim.trace.length-1,Math.floor(sim.s/STEP_M))];
+  if(t)pos={...pos,lat:t.pos.lat,lng:t.pos.lng,heading:t.pos.heading}; // fix (dengan noise) yang dipakai deteksi
   L.polyline([offset(pos,pos.heading+180,o.radius),offset(pos,pos.heading,o.radius*1.5)],{...dash,color:'#0d47a1',dashArray:null}).addTo(sim.debug);
+  if(t?.res)return drawEvidence(pos,t.res,dash);
   for(const p of sim.candidates||[]){
    if(Math.abs(p.lat-pos.lat)>o.radius/111195*1.2)continue;
    const r=detect(pos,pos.heading,p,o);if(r.reason==='radius')continue;
@@ -183,6 +206,18 @@
    const cross=r.detail?.cross,head=offset(p,r.bearing,Math.max(80,o.radius*.25));
    L.polyline(cross?[[cross.lat,cross.lng],[p.lat,p.lng],head]:[[p.lat,p.lng],head],{...dash,color,dashArray:null,weight:3}).bindTooltip(tip).addTo(sim.debug);
    if(cross)L.circleMarker([cross.lat,cross.lng],{radius:5,color,weight:2,fillColor:'#fff',fillOpacity:1}).bindTooltip(`Titik potong (0) · ${esc(p.name)} · ${km(Math.abs(r.detail.along))} ${r.detail.along>=0?'di depan':'di belakang'} menurut bearing`).addTo(sim.debug);
+  }
+ }
+ // Visualisasi Continuous Evidence: garis kendaraan -> POI. Hijau = alert/sudah, kuning = mengumpulkan bukti,
+ // oranye = zona ragu, merah = ditolak (jalan lain, menjauh, jalur seberang).
+ const EVIDENCE_TEXT={ok:'alert',sudah:'sudah alert di lintasan ini',mengumpulkan:'mengumpulkan bukti',ragu:'zona ragu','jalan-lain':'bukan di lintasan (jalan lain)',menjauh:'menjauh','jalur-seberang':'jalur seberang','tanpa-heading':'heading belum ada'};
+ function drawEvidence(pos,res,dash){
+  for(const r of res){
+   const color={ok:'#138064',sudah:'#138064',mengumpulkan:'#d9a400',ragu:'#e8590c'}[r.reason]||'#c92a2a';
+   const f=v=>Number.isFinite(v)?Math.round(v):'–';
+   const tip=`${esc(r.poi.name)}: ${EVIDENCE_TEXT[r.reason]||r.reason}<br>D ${km(r.distance)} · α ${f(r.alpha)}° · miss ${f(r.miss)} m`+
+    (r.evidence!=null?` · bukti ${f(r.evidence)} m`:'')+(r.laneMean!=null?` · selisih bearing rata-rata ${f(r.laneMean)}°`:'');
+   L.polyline([[pos.lat,pos.lng],[r.poi.lat,r.poi.lng]],{...dash,color,dashArray:r.reason==='mengumpulkan'?'2 6':dash.dashArray,weight:3}).bindTooltip(tip).addTo(sim.debug);
   }
  }
  function hud(pos){

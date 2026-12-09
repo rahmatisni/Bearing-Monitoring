@@ -41,7 +41,7 @@ export function createServer({ dataPath = defaultData, dataDirectory = path.join
         const c = routeConfig(env);
         return send(200, 'application/json; charset=utf-8', JSON.stringify({ provider: c.provider, google: Boolean(c.googleKey) }));
       }
-      if (pathname === '/app.js' || pathname === '/app.css' || pathname === '/nav-sim.js' || pathname === '/poi-detect.js' || pathname === '/mock-poi.js') {
+      if (pathname === '/app.js' || pathname === '/app.css' || pathname === '/nav-sim.js' || pathname === '/poi-detect.js' || pathname === '/poi-evidence.js' || pathname === '/mock-poi.js') {
         const type=pathname.endsWith('.js')?'text/javascript':'text/css';
         return send(200, type+'; charset=utf-8', await readFile(path.join(root,'public',pathname.slice(1))));
       }

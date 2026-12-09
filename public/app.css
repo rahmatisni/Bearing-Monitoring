@@ -49,3 +49,5 @@
 .sim-cats{display:grid;grid-template-columns:1fr 1fr;gap:6px}.sim-cats .cat{padding:6px 8px;font-weight:500}.sim-cats .mini-icon{width:22px;height:22px}.sim-cats svg{width:16px;height:16px}
 .item.gate{border-left:4px solid #174eb6}.hud-alert.gate{background:#174eb6;color:#fff}
 .mock-item{cursor:default}.mock-item:hover{background:#fff}.mock-actions{margin-left:auto;display:flex;gap:4px;flex:none}.mock-actions button{width:30px;height:30px;padding:0}
+
+.map-icon.detected{background:#212529!important;border-color:#ffcc33;box-shadow:0 0 0 3px #ffcc3399}.detected-swatch{background:#212529;border:2px solid #ffcc33;width:24px;height:24px}
