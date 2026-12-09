@@ -40,6 +40,12 @@ export function extractRows(json) {
 }
 
 const cache = new Map();
+
+// Log tiap tahap hit API ke console. Matikan dengan TRAVOY_LOG=0. Token tidak pernah dicetak.
+const log = (env, key, msg) => {
+  if (['0', 'false'].includes(String(env.TRAVOY_LOG ?? '').toLowerCase())) return;
+  console.log(`[travoy ${new Date().toISOString()}] [${key}] ${msg}`);
+};
 export const clearApiCache = () => cache.clear();
 
 /**
@@ -49,21 +55,32 @@ export const clearApiCache = () => cache.clear();
 export async function loadApiSource(key, parse, { refresh = false, fetchImpl = fetch, env = process.env } = {}) {
   const c = apiConfig(env), source = API_SOURCES[key], hit = cache.get(key);
   if (c.offline) {
+    log(env, key, `mode offline: baca samples/${source.sample}`);
     const json = JSON.parse(await readFile(path.join(root, 'samples', source.sample), 'utf8'));
     return { ...parse(json), file: `samples/${source.sample}`, updatedAt: null, mode: 'sampel' };
   }
-  if (!refresh && hit && Date.now() - hit.at < c.ttlMs) return { ...hit.value, updatedAt: new Date(hit.at).toISOString(), mode: 'cache' };
+  if (!refresh && hit && Date.now() - hit.at < c.ttlMs) {
+    log(env, key, `pakai cache (umur ${Math.round((Date.now() - hit.at) / 1000)} dtk, TTL ${c.ttlMs / 1000} dtk)`);
+    return { ...hit.value, updatedAt: new Date(hit.at).toISOString(), mode: 'cache' };
+  }
+  const url = c.base + source.path;
   try {
     if (!c.token) throw new Error('TRAVOY_TOKEN belum diisi di .env');
     if (key === 'event' && !c.idUser) throw new Error('TRAVOY_ID_USER belum diisi di .env');
-    const response = await fetchImpl(c.base + source.path, {
+    log(env, key, `request POST ${url}${refresh ? ' (refresh)' : ''} params: ${Object.keys(source.body(c)).join(', ')}`);
+    const started = Date.now();
+    const response = await fetchImpl(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: `Bearer ${c.token}` },
       body: new URLSearchParams(source.body(c)),
       signal: AbortSignal.timeout(c.timeoutMs)
     });
+    log(env, key, `response HTTP ${response.status} dalam ${Date.now() - started} ms`);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const value = { ...parse(await response.json()), file: source.label };
+    const json = await response.json();
+    log(env, key, 'response JSON diterima, parsing...');
+    const value = { ...parse(json), file: source.label };
+    log(env, key, `parse OK: ${value.total ?? '?'} baris, ${value.valid ?? '?'} valid, ${value.invalid ?? 0} invalid; disimpan ke cache`);
     const at = Date.now();
     cache.set(key, { at, value });
     return { ...value, updatedAt: new Date(at).toISOString(), mode: 'api' };
@@ -71,6 +88,7 @@ export async function loadApiSource(key, parse, { refresh = false, fetchImpl = f
     // fetch() Node hanya bilang 'fetch failed'; penyebab aslinya (DNS, SSL, ECONNREFUSED) ada di error.cause.
     const cause = error?.cause?.code || error?.cause?.message;
     const reason = error?.name === 'TimeoutError' ? `timeout ${c.timeoutMs} ms` : cause ? `${error.message} (${cause})` : error.message;
+    log(env, key, `GAGAL ${url}: ${reason}${hit ? ' -> pakai cache lama (stale)' : ''}`);
     if (hit) return { ...hit.value, updatedAt: new Date(hit.at).toISOString(), mode: 'stale', error: reason };
     const failure = new Error(reason);
     failure.label = source.label;
