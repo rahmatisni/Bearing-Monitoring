@@ -74,3 +74,38 @@ test('Routes API ditolak -> fallback Directions API, lalu error jelas bila semua
   await assert.rejects(computeRoute('a', 'b', { fetchImpl: failing, env: { GOOGLE_MAPS_API_KEY: 'k', ROUTE_PROVIDER: 'google' } }), /google-directions/);
   await assert.rejects(computeRoute('', 'b', { fetchImpl: failing, env: {} }), e => e.status === 400);
 });
+
+test('Waypoint: OSRM merangkai semua titik, Google mengirim intermediates, batas jumlah waypoint', async () => {
+  clearRouteCache();
+  const calls = [];
+  const step = (type, a, b) => ({ distance: 500, duration: 30, name: '', maneuver: { type }, geometry: { coordinates: [a, b] } });
+  const osrmFetch = async url => {
+    calls.push(String(url));
+    return json({ code: 'Ok', waypoints: [{ location: [106.9, -6.2] }, { location: [106.95, -6.25] }, { location: [107.0, -6.3] }],
+      routes: [{ distance: 1000, duration: 60, legs: [
+        { steps: [step('depart', [106.9, -6.2], [106.95, -6.25]), step('arrive', [106.95, -6.25], [106.95, -6.25])] },
+        { steps: [step('depart', [106.95, -6.25], [107.0, -6.3]), step('arrive', [107.0, -6.3], [107.0, -6.3])] }] }] });
+  };
+  const r = await computeRoute('-6.2,106.9', '-6.3,107', { waypoints: ['-6.25,106.95'], fetchImpl: osrmFetch, env: {} });
+  assert.match(calls[0], /106\.9,-6\.2;106\.95,-6\.25;107,-6\.3\?/);
+  assert.deepEqual(r.waypoints, [[-6.2, 106.9], [-6.25, 106.95], [-6.3, 107]]);
+  assert.ok(r.steps.some(s => s.instruction === 'Melewati waypoint 1'));
+  assert.equal(r.steps.at(-1).instruction, 'Anda telah tiba di tujuan');
+  // Waypoint berbeda = kunci cache berbeda.
+  await computeRoute('-6.2,106.9', '-6.3,107', { fetchImpl: osrmFetch, env: {} });
+  assert.equal(calls.length, 2);
+
+  clearRouteCache();
+  let body;
+  const googleFetch = async (url, init) => {
+    body = JSON.parse(init.body);
+    return json({ routes: [{ distanceMeters: 1, duration: '1s', staticDuration: '1s', legs: [
+      { startLocation: { latLng: { latitude: -6.2, longitude: 106.9 } }, endLocation: { latLng: { latitude: -6.25, longitude: 106.95 } }, steps: [{ polyline: { encodedPolyline: '_p~iF~ps|U_ulLnnqC' } }] },
+      { startLocation: { latLng: { latitude: -6.25, longitude: 106.95 } }, endLocation: { latLng: { latitude: -6.3, longitude: 107 } }, steps: [] }] }] });
+  };
+  const g = await computeRoute('-6.2,106.9', 'Bandung', { waypoints: ['Cikarang'], fetchImpl: googleFetch, env: { GOOGLE_MAPS_API_KEY: 'k' } });
+  assert.deepEqual(body.intermediates, [{ address: 'Cikarang' }]);
+  assert.deepEqual(g.waypoints, [[-6.2, 106.9], [-6.25, 106.95], [-6.3, 107]]);
+
+  await assert.rejects(computeRoute('a', 'b', { waypoints: Array(11).fill('x'), fetchImpl: googleFetch, env: {} }), e => e.status === 400);
+});

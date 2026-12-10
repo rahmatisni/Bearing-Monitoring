@@ -32,7 +32,7 @@ export function createServer({ dataPath = defaultData, dataDirectory = path.join
       if (pathname === '/api/route') {
         // Rute untuk simulasi navigasi; API key Google tetap di server.
         try {
-          const route = await computeRoute(url.searchParams.get('origin'), url.searchParams.get('destination'), { fetchImpl, env });
+          const route = await computeRoute(url.searchParams.get('origin'), url.searchParams.get('destination'), { waypoints: url.searchParams.getAll('waypoint'), fetchImpl, env });
           return send(200, 'application/json; charset=utf-8', JSON.stringify(route));
         } catch (error) {
           return send(error.status || 502, 'application/json; charset=utf-8', JSON.stringify({ error: error.message }));

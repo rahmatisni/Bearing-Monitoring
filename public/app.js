@@ -18,11 +18,13 @@ const arah=b=>ARAH[Math.round(b/45)%8];
 const withArah=b=>`${b}° (${arah(b)[0]})`;
 function bearingText(p){return p.simulations.length?p.simulations.map(a=>withArah(a.bearing)).join(' / '):(p.bearing!==null&&!p.simulationStatus?withArah(p.bearing):'Belum tersedia');}
 const isEvent=p=>Boolean(p.event);
+// Bearing yang ditampilkan untuk POI: event & POI biasa dari field bearing; data simulasi 500 m (dataset lama) dari hasil simulasinya.
+function poiBearings(p){if(p.simulations.length)return [...new Set(p.simulations.map(a=>a.bearing))];return p.bearing!==null&&!p.simulationStatus?[p.bearing]:[];}
 const miniArrow=(b,size=16)=>`<svg width="${size}" height="${size}" viewBox="0 0 16 16" aria-hidden="true"><g transform="rotate(${b} 8 8)"><path d="M8 1.2L12.6 13.4L8 10.6L3.4 13.4Z" fill="currentColor"/></g></svg>`;
-function compassTag(p){
- if(p.bearing===null)return `<span class="compass-tag none" style="--c:${defs[p.category].color}" title="Bearing belum tersedia untuk ruas/jalur ini">?</span>`;
- const [nama,singkat]=arah(p.bearing);
- return `<span class="compass-tag" style="--c:${defs[p.category].color}" title="Jalur ${esc(p.route||'—')}: ${nama} (${p.bearing}°)">${miniArrow(p.bearing)}<b class="abbr">${singkat}</b><span class="full">${nama}</span><small class="full">${p.bearing}°</small></span>`;
+function compassTag(p,b=p.bearing){
+ if(b===null)return `<span class="compass-tag none" style="--c:${defs[p.category].color}" title="Bearing belum tersedia untuk ruas/jalur ini">?</span>`;
+ const [nama,singkat]=arah(b);
+ return `<span class="compass-tag" style="--c:${defs[p.category].color}" title="${esc(defs[p.category].label)} · jalur ${esc(p.route||'—')}: ${nama} (${b}°)">${miniArrow(b)}<b class="abbr">${singkat}</b><span class="full">${nama}</span><small class="full">${b}°</small></span>`;
 }
 // ---------------------------------------------------------------------------
 // Text to speech (Web Speech API browser). {distance} diganti jarak pilihan, seperti di aplikasi.
@@ -156,10 +158,10 @@ if(typeof L==='undefined'){error('Leaﬂet gagal dimuat. Periksa koneksi interne
  }
  function markerIcon(g){
   const types=[...new Set(g.pois.map(p=>p.category))],width=types.length*38+(types.length-1)*4,seen=new Set();
-  const tags=g.pois.filter(isEvent).filter(p=>{const k=p.category+'|'+p.bearing;if(seen.has(k))return false;seen.add(k);return true;}).map(compassTag).join('');
+  const tags=g.pois.flatMap(p=>{const bs=poiBearings(p);return (bs.length?bs:[null]).map(b=>[p,b]);}).filter(([p,b])=>{const k=p.category+'|'+b;if(seen.has(k))return false;seen.add(k);return true;}).map(([p,b])=>compassTag(p,b)).join('');
   return L.divIcon({className:'poi-icon',html:`<div class="marker-icons" style="width:${width}px">${types.map(t=>`<span class="map-icon${isDetected(g)?' detected':''}" style="background:${defs[t].color}">${svg(t)}</span>`).join('')}${tags?`<div class="compass-tags">${tags}</div>`:''}</div>`,iconSize:[width,38],iconAnchor:[width/2,19],popupAnchor:[0,-20]});
  }
- function arrowIcon(deg,color,atPoi){const size=atPoi?150:44,c=size/2,path=atPoi?'M75 6 L83 22 L75 18 L67 22 Z':'M22 3 L35 36 L22 29 L9 36 Z';return L.divIcon({className:'poi-icon',html:`<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><g transform="rotate(${deg} ${c} ${c})"><path d="${path}" fill="${color}" stroke="white" stroke-width="1.6"/></g></svg>`,iconSize:[size,size],iconAnchor:[c,c]});}
+ function arrowIcon(deg,color){const size=44,c=size/2,path='M22 3 L35 36 L22 29 L9 36 Z';return L.divIcon({className:'poi-icon',html:`<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><g transform="rotate(${deg} ${c} ${c})"><path d="${path}" fill="${color}" stroke="white" stroke-width="1.6"/></g></svg>`,iconSize:[size,size],iconAnchor:[c,c]});}
  function drawRoutes(p){routes.clearLayers();for(const a of p.simulations)if(a.geometry.length>1)L.polyline(a.geometry,{color:defs[p.category].color,weight:5,opacity:.7}).addTo(routes);}
  function popup(g){
   const root=document.createElement('div');
@@ -173,16 +175,19 @@ if(typeof L==='undefined'){error('Leaﬂet gagal dimuat. Periksa koneksi interne
      (e.detail?`<p class="detail">${esc(e.detail).replace(/\n/g,'<br>')}</p>`:'');
     if(p.event.speech)section.querySelector('.popup-compass').after(ttsBlock(p));
     const note=document.createElement('small');note.textContent=p.mock?'POI mock: koordinat dan bearing diinput manual, tersimpan di browser ini saja.':`Bearing per ruas × jalur (data blackspot JID)${p.bearingSource==='tabel'?', dihitung dari tabel karena JSON tidak memuat bearing':''}; bukan arah presisi di titik kejadian.`;section.append(note);root.append(section);continue;}
-   section.innerHTML=`<div class="popup-title">${badge(p.category)}<div><b>${esc(p.name)}</b><br><small>${defs[p.category].label} · ID ${esc(p.id)}</small></div></div><span class="badge">${esc(p.source)}</span><p>Ruas: ${esc(p.highwayName||p.highway||'—')}<br>Arah / jalur: ${esc(p.route||'—')}<br>Koordinat: ${p.lat.toFixed(7)}, ${p.lng.toFixed(7)}<br>Bearing: <b>${bearingText(p)}</b></p>`;
+   const bs=poiBearings(p),c=defs[p.category].color;
+   section.innerHTML=`<div class="popup-title">${badge(p.category)}<div><b>${esc(p.name)}</b><br><small>${defs[p.category].label} · ID ${esc(p.id)}</small></div></div>`+
+    (bs.length?bs.map(b=>`<div class="popup-compass">${compassDial(b,c)}<div><b>${arah(b)[0]}</b> · ${b}°<br><small>Arah perjalanan jalur ${esc(p.route||'—')}</small></div></div>`).join(''):`<div class="popup-compass none">Bearing belum tersedia untuk POI ini.</div>`)+
+    (here()?`<p class="me-distance">Jarak dari ${hereLabel().toLowerCase()}: <b>${jarakText(roundDistance(distanceM(here(),p)))}</b> (garis lurus)</p>`:'')+
+    `<span class="badge">${esc(p.source)}</span><p>Ruas: ${esc(p.highwayName||p.highway||'—')}<br>Arah / jalur: ${esc(p.route||'—')}<br>Koordinat: ${p.lat.toFixed(7)}, ${p.lng.toFixed(7)}</p>`;
    const note=document.createElement('small');note.textContent=p.simulations.length?'Bearing hasil simulasi, pada 500 m sebelum titik tiba.':p.simulationStatus?'Belum ada pendekatan terverifikasi.':'Bearing dari file sumber, ditampilkan pada lokasi POI; belum dihitung ulang untuk jarak 500 m.';section.append(note);
    if(p.simulations.length){const btn=document.createElement('button');btn.textContent='Lihat lintasan 500 m';btn.onclick=()=>{drawRoutes(p);if(routes.getLayers().length)map.fitBounds(routes.getBounds().extend([p.lat,p.lng]),{padding:[60,60],maxZoom:17});};section.append(btn);}
    root.append(section);
   }return root;
  }
  function refreshArrows(){arrows.clearLayers();if(!$('showArrows').checked||map.getZoom()<12)return;const seen=new Set();for(const p of shown){
-  if(isEvent(p))continue; // event sudah punya tag arah di samping ikon
-  if(p.simulations.length){for(const a of p.simulations){const key=`${a.lat},${a.lng},${a.bearing}`;if(seen.has(key))continue;seen.add(key);L.marker([a.lat,a.lng],{icon:arrowIcon(a.bearing,defs[p.category].color,false),title:`${p.name}: ${a.bearing}° · 500 m`}).bindPopup(`<b>${esc(p.name)}</b><p>${a.bearing}° · 500 m sebelum tiba<br>Jalan: ${esc(a.road||'—')}<br>Selisih titik tiba: ${a.snapMeters??'—'} m</p>`).on('click',()=>drawRoutes(p)).addTo(arrows);}}
-  else if(p.bearing!==null&&!p.simulationStatus){const key=`${p.lat},${p.lng},${p.bearing}`;if(seen.has(key))continue;seen.add(key);L.marker([p.lat,p.lng],{icon:arrowIcon(p.bearing,'#253b55',true),interactive:false,keyboard:false,zIndexOffset:-100}).addTo(arrows);}
+  // Semua POI sudah punya tag arah di samping ikon; panah di sini hanya titik 500 m sebelum tiba (dataset simulasi).
+  if(p.simulations.length){for(const a of p.simulations){const key=`${a.lat},${a.lng},${a.bearing}`;if(seen.has(key))continue;seen.add(key);L.marker([a.lat,a.lng],{icon:arrowIcon(a.bearing,defs[p.category].color),title:`${p.name}: ${a.bearing}° · 500 m`}).bindPopup(`<b>${esc(p.name)}</b><p>${a.bearing}° · 500 m sebelum tiba<br>Jalan: ${esc(a.road||'—')}<br>Selisih titik tiba: ${a.snapMeters??'—'} m</p>`).on('click',()=>drawRoutes(p)).addTo(arrows);}}
  }}
  function fit(){if(groups.length){const bounds=L.latLngBounds(groups.map(g=>[g.lat,g.lng]));for(const p of shown)for(const a of p.simulations)bounds.extend([a.lat,a.lng]);map.fitBounds(bounds,{padding:[70,70],maxZoom:16});}}
  function render(autoFit=false){const cats=new Set([...$('categories').querySelectorAll('input:checked')].map(el=>el.value)),q=$('search').value.trim().toLowerCase();

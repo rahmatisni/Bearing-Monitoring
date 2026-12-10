@@ -58,6 +58,13 @@ function assemble(rawSteps) {
   return { geometry, steps };
 }
 
+/** Titik asal, waypoint dan tujuan dari batas tiap leg: [[lat,lng], ...] (panjang = jumlah leg + 1). */
+function legPoints(legs, start, end) {
+  if (!legs.length) return [];
+  const out = [start(legs[0]), ...legs.map(end)];
+  return out.every(p => Array.isArray(p) && p.every(Number.isFinite)) ? out : [];
+}
+
 function httpError(message, status) { const e = new Error(message); e.status = status; return e; }
 
 async function getJson(fetchImpl, url, init, timeoutMs) {
@@ -70,29 +77,30 @@ async function getJson(fetchImpl, url, init, timeoutMs) {
 
 const googleWaypoint = p => p.coords ? { location: { latLng: { latitude: p.coords.lat, longitude: p.coords.lng } } } : { address: p.text };
 
-async function googleRoutes(origin, destination, c, fetchImpl) {
+async function googleRoutes(origin, destination, c, fetchImpl, vias = []) {
   const json = await getJson(fetchImpl, 'https://routes.googleapis.com/directions/v2:computeRoutes', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'X-Goog-Api-Key': c.googleKey,
-      'X-Goog-FieldMask': 'routes.distanceMeters,routes.duration,routes.staticDuration,routes.warnings,routes.legs.steps.distanceMeters,routes.legs.steps.staticDuration,routes.legs.steps.polyline.encodedPolyline,routes.legs.steps.navigationInstruction'
+      'X-Goog-FieldMask': 'routes.distanceMeters,routes.duration,routes.staticDuration,routes.warnings,routes.legs.steps.distanceMeters,routes.legs.steps.staticDuration,routes.legs.steps.polyline.encodedPolyline,routes.legs.steps.navigationInstruction,routes.legs.startLocation,routes.legs.endLocation'
     },
-    body: JSON.stringify({ origin: googleWaypoint(origin), destination: googleWaypoint(destination), travelMode: 'DRIVE', routingPreference: 'TRAFFIC_AWARE', languageCode: 'id', regionCode: 'id', units: 'METRIC' })
+    body: JSON.stringify({ origin: googleWaypoint(origin), destination: googleWaypoint(destination), intermediates: vias.map(googleWaypoint), travelMode: 'DRIVE', routingPreference: 'TRAFFIC_AWARE', languageCode: 'id', regionCode: 'id', units: 'METRIC' })
   }, c.timeoutMs);
   const route = json?.routes?.[0];
-  if (!route) throw httpError('Google tidak menemukan rute antara kedua titik', 404);
+  if (!route) throw httpError('Google tidak menemukan rute antara titik-titik tersebut', 404);
+  const ll = l => l?.latLng ? [l.latLng.latitude, l.latLng.longitude] : null;
   const raw = (route.legs || []).flatMap(l => l.steps || []).map(s => ({
     points: decodePolyline(s.polyline?.encodedPolyline || ''),
     instruction: s.navigationInstruction?.instructions || '', maneuver: s.navigationInstruction?.maneuver || '',
     distanceM: s.distanceMeters ?? 0, durationS: seconds(s.staticDuration)
   }));
-  return { provider: 'google-routes', distanceM: route.distanceMeters, durationS: seconds(route.duration), staticDurationS: seconds(route.staticDuration), warnings: route.warnings || [], ...assemble(raw) };
+  return { provider: 'google-routes', distanceM: route.distanceMeters, durationS: seconds(route.duration), staticDurationS: seconds(route.staticDuration), warnings: route.warnings || [], waypoints: legPoints(route.legs || [], l => ll(l.startLocation), l => ll(l.endLocation)), ...assemble(raw) };
 }
 
-async function googleDirections(origin, destination, c, fetchImpl) {
+async function googleDirections(origin, destination, c, fetchImpl, vias = []) {
   const q = p => p.coords ? `${p.coords.lat},${p.coords.lng}` : p.text;
-  const url = 'https://maps.googleapis.com/maps/api/directions/json?' + new URLSearchParams({ origin: q(origin), destination: q(destination), mode: 'driving', language: 'id', region: 'id', departure_time: 'now', key: c.googleKey });
+  const url = 'https://maps.googleapis.com/maps/api/directions/json?' + new URLSearchParams({ origin: q(origin), destination: q(destination), mode: 'driving', language: 'id', region: 'id', departure_time: 'now', ...(vias.length ? { waypoints: vias.map(q).join('|') } : {}), key: c.googleKey });
   const json = await getJson(fetchImpl, url, {}, c.timeoutMs);
   if (json?.status !== 'OK') throw httpError(`Directions API: ${json?.status}${json?.error_message ? ' - ' + json.error_message : ''}`, json?.status === 'REQUEST_DENIED' ? 403 : 404);
   const route = json.routes[0], legs = route.legs || [];
@@ -102,7 +110,9 @@ async function googleDirections(origin, destination, c, fetchImpl) {
   }));
   const sum = f => legs.reduce((n, l) => n + (f(l) ?? 0), 0);
   const staticS = sum(l => l.duration?.value);
-  return { provider: 'google-directions', distanceM: sum(l => l.distance?.value), durationS: sum(l => l.duration_in_traffic?.value ?? l.duration?.value), staticDurationS: staticS, warnings: route.warnings || [], ...assemble(raw) };
+  // duration_in_traffic hanya ada bila tanpa waypoint; dengan waypoint dipakai duration biasa.
+  return { provider: 'google-directions', distanceM: sum(l => l.distance?.value), durationS: sum(l => l.duration_in_traffic?.value ?? l.duration?.value), staticDurationS: staticS, warnings: route.warnings || [],
+    waypoints: legPoints(legs, l => l.start_location && [l.start_location.lat, l.start_location.lng], l => l.end_location && [l.end_location.lat, l.end_location.lng]), ...assemble(raw) };
 }
 
 // Instruksi bahasa Indonesia untuk manuver OSRM.
@@ -131,31 +141,37 @@ async function geocodeNominatim(text, c, fetchImpl) {
   return { lat: Number(hit.lat), lng: Number(hit.lon) };
 }
 
-async function osrm(origin, destination, c, fetchImpl) {
-  const a = origin.coords || await geocodeNominatim(origin.text, c, fetchImpl);
-  const b = destination.coords || await geocodeNominatim(destination.text, c, fetchImpl);
-  const url = `${c.osrmBase}/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=false&steps=true&geometries=geojson`;
+async function osrm(origin, destination, c, fetchImpl, vias = []) {
+  const pts = [];
+  for (const p of [origin, ...vias, destination]) pts.push(p.coords || await geocodeNominatim(p.text, c, fetchImpl));
+  const url = `${c.osrmBase}/route/v1/driving/${pts.map(p => `${p.lng},${p.lat}`).join(';')}?overview=false&steps=true&geometries=geojson`;
   const json = await getJson(fetchImpl, url, {}, c.timeoutMs);
   if (json?.code !== 'Ok' || !json.routes?.length) throw httpError(`OSRM: ${json?.message || json?.code || 'rute tidak ditemukan'}`, 404);
   const route = json.routes[0];
-  const raw = route.legs.flatMap(l => l.steps).map(s => ({
+  // Langkah "arrive" di waypoint (bukan tujuan akhir) diberi teks sendiri.
+  const raw = route.legs.flatMap((l, li) => l.steps.map(s => li < route.legs.length - 1 && s.maneuver?.type === 'arrive' ? { ...s, waypointArrive: li + 1 } : s)).map(s => ({
     points: (s.geometry?.coordinates || []).map(([lng, lat]) => [lat, lng]),
-    instruction: osrmInstruction(s), maneuver: [s.maneuver?.type, s.maneuver?.modifier].filter(Boolean).join(' '),
+    instruction: s.waypointArrive ? `Melewati waypoint ${s.waypointArrive}` : osrmInstruction(s), maneuver: s.waypointArrive ? 'waypoint' : [s.maneuver?.type, s.maneuver?.modifier].filter(Boolean).join(' '),
     distanceM: s.distance, durationS: s.duration
   }));
-  return { provider: 'osrm', distanceM: route.distance, durationS: route.duration, staticDurationS: route.duration, warnings: ['Rute OSRM tanpa data lalu lintas; durasi adalah estimasi jalan lancar.'], ...assemble(raw) };
+  return { provider: 'osrm', distanceM: route.distance, durationS: route.duration, staticDurationS: route.duration, warnings: ['Rute OSRM tanpa data lalu lintas; durasi adalah estimasi jalan lancar.'],
+    waypoints: (json.waypoints || []).map(w => [w.location[1], w.location[0]]), ...assemble(raw) };
 }
 
 const cache = new Map();
 export const clearRouteCache = () => cache.clear();
 
-/** origin/destination: teks "lat,lng" atau nama tempat. */
-export async function computeRoute(originText, destinationText, { fetchImpl = fetch, env = process.env } = {}) {
+export const MAX_WAYPOINTS = 10;
+
+/** origin/destination/waypoints: teks "lat,lng" atau nama tempat. Waypoint dilewati berurutan (bukan dioptimasi). */
+export async function computeRoute(originText, destinationText, { waypoints = [], fetchImpl = fetch, env = process.env } = {}) {
   const c = routeConfig(env);
   const point = t => { const text = String(t ?? '').trim(); return { text, coords: parseLatLng(text) }; };
   const origin = point(originText), destination = point(destinationText);
+  const vias = (Array.isArray(waypoints) ? waypoints : [waypoints]).map(point).filter(p => p.text);
   if (!origin.text || !destination.text) throw httpError('Origin dan destination wajib diisi', 400);
-  const key = JSON.stringify([c.provider, origin.text, destination.text]), hit = cache.get(key);
+  if (vias.length > MAX_WAYPOINTS) throw httpError(`Maksimal ${MAX_WAYPOINTS} waypoint`, 400);
+  const key = JSON.stringify([c.provider, origin.text, ...vias.map(v => v.text), destination.text]), hit = cache.get(key);
   if (hit && Date.now() - hit.at < c.ttlMs) return { ...hit.value, cached: true };
 
   const chain = c.provider === 'osrm' ? ['osrm']
@@ -166,7 +182,7 @@ export async function computeRoute(originText, destinationText, { fetchImpl = fe
   const notes = [];
   for (const [i, name] of chain.entries()) {
     try {
-      const value = await run[name](origin, destination, c, fetchImpl);
+      const value = await run[name](origin, destination, c, fetchImpl, vias);
       if (value.geometry.length < 2) throw httpError('Geometri rute kosong', 502);
       value.warnings = [...notes, ...value.warnings];
       cache.set(key, { at: Date.now(), value });

@@ -30,21 +30,55 @@
  }
  // Nama gerbang/rest area dari data dipakai langsung; selain itu teks dikirim ke server (Google / Nominatim).
  const resolve=text=>{const t=text.trim(),hit=namePoints.get(t.toLowerCase());return hit?`${hit.lat},${hit.lng}`:t;};
+ // pickTarget: elemen input yang diisi saat peta diklik (asal, tujuan, atau salah satu waypoint).
  let pickTarget=null;
- function startPick(target){pickTarget=target;map.getContainer().style.cursor='crosshair';setStatus(`Klik peta untuk memilih titik ${target==='simOrigin'?'asal':'tujuan'}…`);}
- map.on('click',e=>{if(!pickTarget)return;$(pickTarget).value=`${e.latlng.lat.toFixed(6)},${e.latlng.lng.toFixed(6)}`;pickTarget=null;map.getContainer().style.cursor='';setStatus('Titik dipilih. Klik "Hitung rute".');});
- $('simPickOrigin').onclick=()=>startPick('simOrigin');$('simPickDest').onclick=()=>startPick('simDest');
+ function startPick(input,label){pickTarget=input;map.getContainer().style.cursor='crosshair';setStatus(`Klik peta untuk memilih titik ${label}…`);}
+ map.on('click',e=>{if(!pickTarget)return;pickTarget.value=`${e.latlng.lat.toFixed(6)},${e.latlng.lng.toFixed(6)}`;pickTarget=null;map.getContainer().style.cursor='';setStatus('Titik dipilih. Klik "Hitung rute".');});
+ $('simPickOrigin').onclick=()=>startPick($('simOrigin'),'asal');$('simPickDest').onclick=()=>startPick($('simDest'),'tujuan');
+ // ---------------- Waypoint (opsional, dilewati berurutan dari atas ke bawah) ----------------
+ const MAX_WP=10;
+ const wpInputs=()=>[...$('simWaypoints').querySelectorAll('input')];
+ function renumberWps(){
+  $('simWaypoints').querySelectorAll('.sim-wp').forEach((row,i,all)=>{
+   row.querySelector('.sim-wp-no').textContent=String(i+1);row.querySelector('input').setAttribute('aria-label','Waypoint '+(i+1));
+   row.querySelector('[data-act=up]').disabled=i===0;row.querySelector('[data-act=down]').disabled=i===all.length-1;
+  });
+  $('simAddWp').disabled=wpInputs().length>=MAX_WP;
+ }
+ function addWaypoint(value='',focus=true){
+  if(wpInputs().length>=MAX_WP)return null;
+  const row=document.createElement('div');row.className='sim-row sim-wp';
+  row.innerHTML='<span class="sim-wp-no"></span><input list="simPlaces" placeholder="Nama tempat atau lat,lng" autocomplete="off">'+
+   '<button type="button" data-act="pick" title="Pilih waypoint di peta" aria-label="Pilih waypoint di peta">📍</button>'+
+   '<button type="button" data-act="up" title="Naikkan urutan" aria-label="Naikkan urutan">↑</button>'+
+   '<button type="button" data-act="down" title="Turunkan urutan" aria-label="Turunkan urutan">↓</button>'+
+   '<button type="button" data-act="del" title="Hapus waypoint" aria-label="Hapus waypoint">✕</button>';
+  const input=row.querySelector('input');input.value=value;input.onkeydown=e=>{if(e.key==='Enter')loadRoute();};
+  row.onclick=e=>{
+   const act=e.target.closest('button')?.dataset.act;if(!act)return;
+   if(act==='pick')startPick(input,'waypoint '+row.querySelector('.sim-wp-no').textContent);
+   else if(act==='del'){if(pickTarget===input){pickTarget=null;map.getContainer().style.cursor='';}row.remove();}
+   else if(act==='up'&&row.previousElementSibling)row.previousElementSibling.before(row);
+   else if(act==='down'&&row.nextElementSibling)row.nextElementSibling.after(row);
+   renumberWps();
+  };
+  $('simWaypoints').append(row);renumberWps();if(focus)input.focus();return input;
+ }
+ const setWaypoints=list=>{$('simWaypoints').replaceChildren();for(const v of list)addWaypoint(v,false);renumberWps();};
+ $('simAddWp').onclick=()=>addWaypoint();
  $('simMyLoc').onclick=()=>{if(myLocation)$('simOrigin').value=`${myLocation.lat.toFixed(6)},${myLocation.lng.toFixed(6)}`;else setStatus('Lokasi saya belum aktif. Centang "Tampilkan lokasi saya" dulu.','warn');};
- $('simSwap').onclick=()=>{const a=$('simOrigin').value;$('simOrigin').value=$('simDest').value;$('simDest').value=a;};
+ $('simSwap').onclick=()=>{const a=$('simOrigin').value;$('simOrigin').value=$('simDest').value;$('simDest').value=a;setWaypoints(wpInputs().map(i=>i.value).reverse());};
  const setStatus=(text,state='')=>{$('simStatus').textContent=text;$('simStatus').dataset.state=state;};
 
  // ---------------- Rute ----------------
  async function loadRoute(){
   const o=$('simOrigin').value.trim(),d=$('simDest').value.trim();
   if(!o||!d){setStatus('Isi asal dan tujuan (nama gerbang/tempat, atau lat,lng), atau pilih di peta.','warn');return;}
-  stop();$('simRoute').disabled=true;setStatus('Menghitung rute…');
+  const wps=wpInputs().map(i=>i.value.trim()).filter(Boolean);
+  stop();$('simRoute').disabled=true;setStatus(wps.length?`Menghitung rute lewat ${wps.length} waypoint…`:'Menghitung rute…');
   try{
-   const r=await fetch('api/route?'+new URLSearchParams({origin:resolve(o),destination:resolve(d)}),{cache:'no-store'});
+   const q=new URLSearchParams({origin:resolve(o),destination:resolve(d)});for(const w of wps)q.append('waypoint',resolve(w));
+   const r=await fetch('api/route?'+q,{cache:'no-store'});
    const data=await r.json();if(!r.ok)throw Error(data.error||'HTTP '+r.status);
    setRoute(data);
   }catch(e){setStatus('Rute gagal: '+e.message,'error');}
@@ -70,7 +104,7 @@
   map.fitBounds(L.latLngBounds(g),{padding:[60,60]});
   if(!$('simMinutes').dataset.touched)$('simMinutes').value=Math.max(1,Math.round((route.durationS||sim.total/22)/60));
   const prov={'google-routes':'Google Routes API','google-directions':'Google Directions API',osrm:'OSRM (OpenStreetMap)',elsewhere:'HP · GPS Mock (elsewhere)'}[route.provider]||route.provider;
-  $('simSummary').innerHTML=`<b>${km(sim.total)}</b> · estimasi <b>${durText(route.durationS||0)}</b>${route.staticDurationS&&route.durationS>route.staticDurationS*1.05?` <small>(lancar ${durText(route.staticDurationS)})</small>`:''}<br><small>${esc(prov)}${route.cached?' · cache':''} · ${route.steps.length} langkah</small>${(route.warnings||[]).map(w=>`<br><small class="warn">${esc(w)}</small>`).join('')}`;
+  $('simSummary').innerHTML=`<b>${km(sim.total)}</b> · estimasi <b>${durText(route.durationS||0)}</b>${route.staticDurationS&&route.durationS>route.staticDurationS*1.05?` <small>(lancar ${durText(route.staticDurationS)})</small>`:''}<br><small>${esc(prov)}${route.cached?' · cache':''} · ${route.steps.length} langkah${(route.waypoints||[]).length>2?` · ${route.waypoints.length-2} waypoint`:''}</small>${(route.warnings||[]).map(w=>`<br><small class="warn">${esc(w)}</small>`).join('')}`;
   $('simPanel').hidden=false;
   computeItems();seek(0);setStatus('Rute siap. Atur mode lalu tekan Mulai.','ok');
  }
@@ -81,6 +115,7 @@
   try{
    const r=await fetch('api/phone/route',{cache:'no-store'}),data=await r.json();if(!r.ok)throw Error(data.error||'HTTP '+r.status);
    $('simOrigin').value=data.from;$('simDest').value=data.to;$('simMode').value='phone';
+   setWaypoints((data.waypoints||[]).slice(1,-1).slice(0,MAX_WP).map(([a,b])=>`${a.toFixed(6)},${b.toFixed(6)}`));
    setRoute(data);syncMode();play();
   }catch(e){setStatus('Rute HP gagal: '+e.message,'error');}
   finally{$('simPhoneRoute').disabled=false;}

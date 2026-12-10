@@ -46,6 +46,9 @@
 @media(max-width:760px){.nav-hud{width:calc(100% - 90px);left:10px;transform:none}}
 .nav-hud[hidden],.nav-hud [hidden]{display:none}
 .sim .actions button{flex:1;white-space:nowrap}
+.sim-hint{font-weight:500;color:#687b90}.sim-wps{display:grid;gap:6px}.sim-wps:empty{display:none}
+.sim-wp .sim-wp-no{display:grid;place-items:center;width:24px;flex:none;align-self:center;height:24px;border-radius:50%;background:#1a73e8;color:#fff;font:800 11px system-ui}
+.sim-wp{gap:4px}.sim-wp button{width:30px}.sim-wp button:disabled{opacity:.35;cursor:default}.sim-add{margin-top:6px;padding:7px;font-size:12px;color:#1a5fb4;border-style:dashed}.sim-add:disabled{color:#9fb1c4;cursor:not-allowed}
 .sim-cats{display:grid;grid-template-columns:1fr 1fr;gap:6px}.sim-cats .cat{padding:6px 8px;font-weight:500}.sim-cats .mini-icon{width:22px;height:22px}.sim-cats svg{width:16px;height:16px}
 .item.gate{border-left:4px solid #174eb6}.hud-alert.gate{background:#174eb6;color:#fff}
 .mock-item{cursor:default}.mock-item:hover{background:#fff}.mock-actions{margin-left:auto;display:flex;gap:4px;flex:none}.mock-actions button{width:30px;height:30px;padding:0}
