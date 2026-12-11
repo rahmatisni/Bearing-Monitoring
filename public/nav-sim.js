@@ -85,7 +85,7 @@
   finally{$('simRoute').disabled=false;}
  }
  function setRoute(route){
-  layer.clearLayers();sim.route=route;
+  layer.clearLayers();sim.route=route;syncFollowBtn();
   const g=route.geometry,cum=[0];for(let i=1;i<g.length;i++)cum.push(cum[i-1]+distanceM({lat:g[i-1][0],lng:g[i-1][1]},{lat:g[i][0],lng:g[i][1]}));
   sim.cum=cum;sim.total=cum[cum.length-1];
   sim.stepStart=route.steps.map(s=>cum[Math.min(s.at,cum.length-1)]);
@@ -121,11 +121,11 @@
   finally{$('simPhoneRoute').disabled=false;}
  };
  for(const id of ['simOrigin','simDest'])$(id).onkeydown=e=>{if(e.key==='Enter')loadRoute();};
- $('simClear').onclick=()=>{stop();layer.clearLayers();sim.route=null;markDetected();$('simPanel').hidden=true;$('navHud').hidden=true;simLocation=null;setStatus('Rute dihapus.');};
+ $('simClear').onclick=()=>{stop();layer.clearLayers();sim.route=null;syncFollowBtn();markDetected();$('simPanel').hidden=true;$('navHud').hidden=true;simLocation=null;setStatus('Rute dihapus.');};
 
  // ---------------- POI di sepanjang rute ----------------
- // Kategori peringatan dipilih per kategori (checkbox); gerbang bisa dipilih sendiri.
- const ALERT_DEFAULT=new Set(['gangguan_lalin','rekayasa_lalin','pemeliharaan','blackspot','gerbang']);
+ // Kategori peringatan dipilih per kategori (checkbox). Default: semua kecuali gerbang (bisa dicentang sendiri).
+ const ALERT_DEFAULT=new Set(Object.keys(defs).filter(id=>id!=='gerbang'));
  for(const id of Object.keys(defs)){
   const l=document.createElement('label');l.className='cat';
   l.innerHTML=`<input type="checkbox" value="${id}"${ALERT_DEFAULT.has(id)?' checked':''}>${badge(id)}<span>${esc(defs[id].label)}</span>`;
@@ -387,8 +387,11 @@
  $('simMode').onchange=()=>{pause();syncMode();};syncMode();
  $('simMinutes').oninput=()=>{$('simMinutes').dataset.touched='1';if(sim.route&&!sim.playing)draw(true);};
  $('simSpeed').oninput=()=>{if(sim.route&&!sim.playing)draw(true);};
- $('simFollow').onchange=()=>{if($('simFollow').checked&&sim.route)draw(true);};
- map.on('dragstart',()=>{if(sim.playing)$('simFollow').checked=false;});
+ // Shortcut di samping legenda: cermin dari checkbox "Kamera mengikuti kendaraan".
+ function syncFollowBtn(){const b=$('followShortcut'),on=$('simFollow').checked;b.hidden=!sim.route;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on));b.title=`Kamera mengikuti kendaraan: ${on?'aktif':'nonaktif'}`;}
+ $('simFollow').onchange=()=>{syncFollowBtn();if($('simFollow').checked&&sim.route)draw(true);};
+ $('followShortcut').onclick=()=>{$('simFollow').checked=!$('simFollow').checked;$('simFollow').onchange();};
+ map.on('dragstart',()=>{if(sim.playing){$('simFollow').checked=false;syncFollowBtn();}});
 
  fetch('api/route-config').then(r=>r.json()).then(c=>{$('simProvider').textContent=c.google?'Rute: Google Maps (key di server)':'Rute: OSRM / OpenStreetMap (isi GOOGLE_MAPS_API_KEY di .env untuk Google)';}).catch(()=>{});
  refreshNames();

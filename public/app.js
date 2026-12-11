@@ -73,9 +73,11 @@ function ttsBlock(p){
  box.append(head,out,btn,note);return box;
 }
 function compassDial(b,color){return `<svg class="dial" width="56" height="56" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="25" fill="#f4f7fb" stroke="#c9d6e3"/><text x="28" y="11" text-anchor="middle" font-size="8" font-weight="700" fill="#c92a2a">U</text><text x="49" y="31" text-anchor="middle" font-size="7" fill="#687b90">T</text><text x="28" y="52" text-anchor="middle" font-size="7" fill="#687b90">S</text><text x="7" y="31" text-anchor="middle" font-size="7" fill="#687b90">B</text><g transform="rotate(${b} 28 28)"><path d="M28 12L34 38L28 34L22 38Z" fill="${color}" stroke="white" stroke-width="1.2"/></g></svg>`;}
+// Jenis POI yang tercentang secara default: semua kecuali gerbang.
+const isDefaultCat=type=>type!=='gerbang';
 const legendDetected=document.createElement('span');legendDetected.className='legend-item';legendDetected.innerHTML='<span class="mini-icon detected-swatch"></span>Terdeteksi (simulasi)';
 for(const [type,def] of Object.entries(defs)){
- const label=document.createElement('label');label.className='cat';label.innerHTML=`<input type="checkbox" value="${type}" checked>${badge(type)}<span>${def.label}</span><span class="cat-count" id="count-${type}">—</span>`;$('categories').append(label);
+ const label=document.createElement('label');label.className='cat';label.innerHTML=`<input type="checkbox" value="${type}"${isDefaultCat(type)?' checked':''}>${badge(type)}<span>${def.label}</span><span class="cat-count" id="count-${type}">—</span>`;$('categories').append(label);
  const span=document.createElement('span');span.className='legend-item';span.innerHTML=badge(type)+def.label;$('legendItems').append(span);
 }
 $('legendItems').append(legendDetected);
@@ -192,10 +194,8 @@ if(typeof L==='undefined'){error('Leaﬂet gagal dimuat. Periksa koneksi interne
  function fit(){if(groups.length){const bounds=L.latLngBounds(groups.map(g=>[g.lat,g.lng]));for(const p of shown)for(const a of p.simulations)bounds.extend([a.lat,a.lng]);map.fitBounds(bounds,{padding:[70,70],maxZoom:16});}}
  function render(autoFit=false){const cats=new Set([...$('categories').querySelectorAll('input:checked')].map(el=>el.value)),q=$('search').value.trim().toLowerCase();
   shown=all.filter(p=>cats.has(p.category)&&(!$('highway').value||p.highway===$('highway').value)&&(!$('route').value||p.route===$('route').value)&&($('bearingFilter').value==='all'||($('bearingFilter').value==='yes'?hasBearing(p):!hasBearing(p)))&&(!q||[p.name,p.id,p.highway,p.highwayName,p.event?.arah,p.event?.jenis].some(v=>String(v).toLowerCase().includes(q))));
-  groups=locations(shown);markers.clearLayers();arrows.clearLayers();routes.clearLayers();$('list').replaceChildren();$('poiCount').textContent=shown.length.toLocaleString('id-ID');$('locationCount').textContent=groups.length.toLocaleString('id-ID');$('listInfo').textContent=`${Math.min(shown.length,100)} dari ${shown.length}`;
-  const lookup=new Map();groupMarkers=[];for(const g of groups){const m=L.marker([g.lat,g.lng],{icon:markerIcon(g),title:g.pois.map(p=>`${defs[p.category].label}: ${p.name}`).join(' / ')}).bindPopup(()=>popup(g),{maxWidth:340}).addTo(markers);groupMarkers.push({g,m});g.pois.forEach(p=>lookup.set(p.key,m));}
-  for(const p of shown.slice(0,100)){const btn=document.createElement('button');btn.className='item';btn.innerHTML=`${badge(p.category)}<span class="text"><b>${esc(p.name)}</b><small>${defs[p.category].label} · ${esc(p.route||'—')} · ${bearingText(p)}</small></span>`;btn.onclick=()=>{map.setView([p.lat,p.lng],16);lookup.get(p.key).openPopup();if(p.simulations.length)drawRoutes(p);};$('list').append(btn);}
-  if(!shown.length){const el=document.createElement('div');el.className='empty';el.textContent='Tidak ada POI sesuai filter. Pilih jenis POI atau ubah pencarian.';$('list').append(el);}
+  groups=locations(shown);markers.clearLayers();arrows.clearLayers();routes.clearLayers();$('poiCount').textContent=shown.length.toLocaleString('id-ID');$('locationCount').textContent=groups.length.toLocaleString('id-ID');
+  groupMarkers=[];for(const g of groups){const m=L.marker([g.lat,g.lng],{icon:markerIcon(g),title:g.pois.map(p=>`${defs[p.category].label}: ${p.name}`).join(' / ')}).bindPopup(()=>popup(g),{maxWidth:340}).addTo(markers);groupMarkers.push({g,m});}
   $('mapStatus').textContent=`${groups.length} lokasi · ${shown.length} POI${$('showArrows').checked&&map.getZoom()<12?' · Perbesar peta untuk melihat panah':''}`;
   if(autoFit)fit();refreshArrows();
  }
@@ -210,7 +210,7 @@ if(typeof L==='undefined'){error('Leaﬂet gagal dimuat. Periksa koneksi interne
    const highways=new Map();for(const p of all)if(p.highway&&(p.highwayName||!highways.has(p.highway)))highways.set(p.highway,p.highwayName||`Ruas ${p.highway}`);options('highway',[...highways].sort((a,b)=>a[1].localeCompare(b[1],'id',{numeric:true})),'Semua ruas');options('route',[...new Set(all.map(p=>p.route).filter(Boolean))].sort().map(v=>[v,v]),'Semua arah');
    render(true);window.dispatchEvent(new Event('pois-loaded'));
   }catch(e){if(request!==requestNumber)return;serverPois=[];all=[...mocks];render();error(e.message);$('mapStatus').textContent='Data gagal dimuat';}finally{if(request===requestNumber)$('reload').disabled=false;}}
- $('reload').onclick=()=>load(true);/* paksa ambil ulang dari API, lewati cache server */$('dataset').onchange=()=>{ for(const el of $('categories').querySelectorAll('input'))el.checked=true;$('search').value='';$('highway').value='';$('route').value='';$('bearingFilter').value='all';load();};$('fit').onclick=fit;
+ $('reload').onclick=()=>load(true);/* paksa ambil ulang dari API, lewati cache server */$('dataset').onchange=()=>{ for(const el of $('categories').querySelectorAll('input'))el.checked=isDefaultCat(el.value)||($('dataset').value==='legacy'&&el.value==='gerbang');$('search').value='';$('highway').value='';$('route').value='';$('bearingFilter').value='all';load();};$('fit').onclick=fit;
  $('categories').onchange=()=>render(true);for(const id of ['highway','route','bearingFilter'])$(id).onchange=()=>render(true);
  let timer;$('search').oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>render(true),180);};$('showArrows').onchange=()=>render(false);
  map.on('zoomend',()=>{refreshArrows();$('mapStatus').textContent=`${groups.length} lokasi · ${shown.length} POI${$('showArrows').checked&&map.getZoom()<12?' · Perbesar peta untuk melihat panah':''}`;});
