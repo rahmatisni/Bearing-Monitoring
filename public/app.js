@@ -1,4 +1,6 @@
 'use strict';
+// Sesi login habis: server membalas 401 + X-Login-Required pada API, jadi arahkan kembali ke halaman login.
+{const nativeFetch=window.fetch.bind(window);window.fetch=async(...args)=>{const r=await nativeFetch(...args);if(r.status===401&&r.headers.get('X-Login-Required')){location.href='login';}return r;};}
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const defs={
@@ -183,6 +185,7 @@ if(typeof L==='undefined'){error('Leaﬂet gagal dimuat. Periksa koneksi interne
     (here()?`<p class="me-distance">Jarak dari ${hereLabel().toLowerCase()}: <b>${jarakText(roundDistance(distanceM(here(),p)))}</b> (garis lurus)</p>`:'')+
     `<span class="badge">${esc(p.source)}</span><p>Ruas: ${esc(p.highwayName||p.highway||'—')}<br>Arah / jalur: ${esc(p.route||'—')}<br>Koordinat: ${p.lat.toFixed(7)}, ${p.lng.toFixed(7)}</p>`;
    const note=document.createElement('small');note.textContent=p.simulations.length?'Bearing hasil simulasi, pada 500 m sebelum titik tiba.':p.simulationStatus?'Belum ada pendekatan terverifikasi.':'Bearing dari file sumber, ditampilkan pada lokasi POI; belum dihitung ulang untuk jarak 500 m.';section.append(note);
+   for(const hook of popupHooks){const el=hook(p);if(el)section.append(el);} // mis. tombol edit rest area (restarea-edit.js)
    if(p.simulations.length){const btn=document.createElement('button');btn.textContent='Lihat lintasan 500 m';btn.onclick=()=>{drawRoutes(p);if(routes.getLayers().length)map.fitBounds(routes.getBounds().extend([p.lat,p.lng]),{padding:[60,60],maxZoom:17});};section.append(btn);}
    root.append(section);
   }return root;
@@ -215,7 +218,11 @@ if(typeof L==='undefined'){error('Leaﬂet gagal dimuat. Periksa koneksi interne
  let timer;$('search').oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>render(true),180);};$('showArrows').onchange=()=>render(false);
  map.on('zoomend',()=>{refreshArrows();$('mapStatus').textContent=`${groups.length} lokasi · ${shown.length} POI${$('showArrows').checked&&map.getZoom()<12?' · Perbesar peta untuk melihat panah':''}`;});
  // POI mock dari mock-poi.js digabung ke data; deteksi simulasi ikut diperbarui lewat event pois-loaded.
+ // Tambahan isi popup POI non-event dari modul lain: hook(p) mengembalikan elemen atau null.
+ const popupHooks=[];const addPopupHook=fn=>popupHooks.push(fn);
+ // Ganti field POI server (mis. setelah rest area diedit) tanpa menunggu muat ulang API.
+ function updatePoi(key,patch){const i=serverPois.findIndex(p=>p.key===key);if(i<0)return null;serverPois[i]={...serverPois[i],...patch};all=[...serverPois,...mocks];map.closePopup();render(false);window.dispatchEvent(new Event('pois-loaded'));return serverPois[i];}
  function setMocks(list){mocks=list;all=[...serverPois,...mocks];for(const type of Object.keys(defs))$('count-'+type).textContent=all.filter(p=>p.category===type).length;render(false);window.dispatchEvent(new Event('pois-loaded'));}
- window.petaApp={map,pois:()=>all,setMocks,setDetected};
+ window.petaApp={map,pois:()=>all,setMocks,setDetected,addPopupHook,updatePoi,reload:()=>load(true)};
  load();
 }

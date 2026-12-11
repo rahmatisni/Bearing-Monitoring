@@ -241,6 +241,39 @@ Pilih **Gerbang · simulasi 500 m sebelumnya** untuk membuka dataset sebelumnya 
 
 Bila suatu file sudah memiliki `bearing_simulations`, posisi dan lintasan simulasi akan digunakan. Detail metode dan keterbatasan simulasi lama terdapat pada [docs/bearing-500m.md](docs/bearing-500m.md).
 
+## Login
+
+Bila `LOGIN_USER` dan `LOGIN_PASSWORD` diisi di `.env`, semua halaman dan API wajib login lewat `/login` (kecuali `/health`). Tombol **Keluar** di header membuka `/logout`. Tanpa kedua variabel itu aplikasi terbuka tanpa login (server mencetak peringatan saat start).
+
+| `.env` | Keterangan |
+| --- | --- |
+| `LOGIN_USER`, `LOGIN_PASSWORD` | Kredensial login. Password yang mengandung `$` sebaiknya diberi kutip tunggal. |
+| `SESSION_SECRET` | Kunci tanda tangan cookie sesi. Bila kosong dibuat acak saat start, jadi semua sesi habis setiap server di-restart. |
+| `SESSION_HOURS` | Lama sesi, default 12 jam. |
+
+Sesi disimpan di cookie `HttpOnly; SameSite=Lax` (ditambah `Secure` bila request lewat HTTPS / `X-Forwarded-Proto: https`). Login gagal dibatasi 10 kali per 15 menit per IP.
+
+## Edit rest area dari peta
+
+Klik ikon rest area → **✎ Edit rest area**. Panel **Edit rest area** di kiri mengubah kolom tabel `rest_areas` (MySQL) secara langsung: `name`, `route` (A/B), `latitude`, `longitude`, `bearing`.
+
+- **Lat/long**: klik **📍 Pilih titik di peta** lalu klik peta, atau geser pin hijau. Posisi lama ditandai lingkaran abu-abu.
+- **Bearing**: ketik/geser slider, atau **🧭 Ikuti arah kursor**: bearing = arah dari titik lat,long ke kursor; klik peta untuk mengunci, `Esc` membatalkan. Kosongkan (✕) untuk menyimpan `NULL`.
+- **Simpan ke DB** menampilkan konfirmasi berisi perubahan, lalu `UPDATE rest_areas SET name, route, latitude, longitude, bearing WHERE id = ?`. Kolom lain (termasuk `updated_at`) tidak diubah.
+
+| `.env` | Keterangan |
+| --- | --- |
+| `DB_HOST`, `DB_PORT` (3306), `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Koneksi MySQL. Tanpa `DB_HOST`/`DB_USER`/`DB_NAME` fitur edit nonaktif. |
+| `DB_RESTAREA_TABLE` | Default `rest_areas`. |
+| `DB_GERBANG_TABLE` | Default `tbl_tarif_tol`. |
+| `RESTAREA_EDIT_TOKEN` | Disarankan bila server bisa diakses orang lain: request edit wajib membawa token ini (browser meminta sekali, lalu disimpan di localStorage). |
+
+### Edit gerbang tol
+
+Sama seperti rest area: klik ikon gerbang (sumber API `/gerbangnear`) → **✎ Edit gerbang**. Yang diubah adalah kolom tabel `tbl_tarif_tol`: `asal` (nama gerbang), `latitude_asal`, `longitude_asal`, `bearing`, dengan `UPDATE tbl_tarif_tol SET asal, latitude_asal, longitude_asal, bearing WHERE id = ?`. Hanya baris dengan `id` tersebut yang diubah; baris tarif lain yang `asal`-nya sama (asal → tujuan) tidak ikut berubah. Gerbang dari `Untitled.json` tidak bisa diedit karena tidak punya `id` tabel.
+
+Endpoint: `GET /api/restarea-edit` (status fitur, berlaku untuk keduanya), `POST /api/restarea/:id` (JSON `{name, route, latitude, longitude, bearing}`), `POST /api/gerbang/:id` (JSON `{asal, latitude_asal, longitude_asal, bearing}`). Token `RESTAREA_EDIT_TOKEN` berlaku untuk keduanya. Perlu `npm install` (dependency `mysql2`).
+
 ## Endpoint
 
 - `/`: aplikasi.

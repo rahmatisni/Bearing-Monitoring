@@ -17,7 +17,7 @@
  toggle.onclick=()=>setPanel(!document.body.classList.contains('panel-open'));
  $('panelClose').onclick=()=>setPanel(false);
  // Tombol yang menuju peta (fokus hasil, pilih titik di peta, mulai simulasi) menutup panel agar peta terlihat.
- panel.addEventListener('click',e=>{if(!mobile.matches)return;const b=e.target.closest('#fit,#simPickOrigin,#simPickDest,#mockPick,#simPlay');if(b)setTimeout(()=>setPanel(false),0);});
+ panel.addEventListener('click',e=>{if(!mobile.matches)return;const b=e.target.closest('#fit,#simPickOrigin,#simPickDest,#mockPick,#simPlay,#raPick,#raAim');if(b)setTimeout(()=>setPanel(false),0);});
  mobile.addEventListener('change',()=>setPanel(false));
  if(location.hash==='#panel')setPanel(true);
 })();

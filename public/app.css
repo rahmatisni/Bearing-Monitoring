@@ -95,3 +95,7 @@
  .leaflet-bottom.leaflet-right{margin-bottom:env(safe-area-inset-bottom)}
 }
 @media(max-width:380px){.fields{grid-template-columns:1fr;gap:0}.sim-cats{grid-template-columns:1fr}.stats strong{font-size:22px}header small{display:none}}
+.ra-edit-btn{margin-top:8px;width:100%}.ra-pin{background:none;border:0}.ra-pin span{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 6px #0006;cursor:move}.ra-pin svg{width:18px;height:18px;color:#fff}
+#raEditBox button.active{background:#1a73e8;border-color:#1a73e8;color:#fff}.ra-diff{color:#9a6700}
+.logout{flex:none;color:#fff;text-decoration:none;font-size:12px;font-weight:650;border:1px solid #ffffff60;border-radius:8px;padding:7px 12px}.logout:hover{background:#ffffff1f}
+@media(max-width:760px){.logout{padding:7px 10px}}

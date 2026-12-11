@@ -52,7 +52,7 @@ const log = (env, key, msg) => {
   if (['0', 'false'].includes(String(env.TRAVOY_LOG ?? '').toLowerCase())) return;
   console.log(`[travoy ${new Date().toISOString()}] [${key}] ${msg}`);
 };
-export const clearApiCache = () => cache.clear();
+export const clearApiCache = key => (key ? cache.delete(key) : cache.clear());
 
 /**
  * Ambil satu sumber API lalu `parse` hasilnya. Hanya hasil yang lolos parse yang di-cache.
