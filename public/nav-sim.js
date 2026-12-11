@@ -182,6 +182,7 @@
    box.append(b);
   }
  }
+ window.addEventListener('poi-edit-change',()=>{if(sim.route)draw(true);});
  window.addEventListener('pois-loaded',()=>{refreshNames();if(sim.route){computeItems();markPassed();}});
  const redetect=()=>{computeItems();markPassed();if(sim.route)draw(true);};
  for(const id of ['simAlertCats','simAlertDist','simTolerance','simAlgo','simAmbiguous','simCone','simConeMode','simNoise','simPosNoise'])$(id).onchange=redetect;
@@ -251,6 +252,7 @@
    return drawEvidence(pos,t.res,dash);
   }
   for(const p of sim.candidates||[]){
+   if(p.key===app.editingKey)continue; // sedang diedit: pratinjau edit yang menggambar bearing-nya
    if(Math.abs(p.lat-pos.lat)>o.radius/111195*1.2)continue;
    const r=detect(pos,pos.heading,p,o);if(r.reason==='radius')continue;
    const color=r.ok?'#138064':'#c92a2a',tip=`${esc(p.name)}: ${r.ok?'lolos':'dikecualikan'} (${{heading:'selisih heading > toleransi',potong:'POI di belakang titik potong',sejajar:'sejajar, tanpa garis potong','tanpa-bearing':'tanpa bearing',ok:'di depan titik potong'}[r.reason]||r.reason})`;
@@ -265,6 +267,7 @@
  const EVIDENCE_TEXT={ok:'alert',sudah:'sudah alert di lintasan ini',mengumpulkan:'mengumpulkan bukti',ragu:'zona ragu','jalan-lain':'bukan di lintasan (jalan lain)',menjauh:'menjauh','jalur-seberang':'jalur seberang','tanpa-heading':'heading belum ada'};
  function drawEvidence(pos,res,dash){
   for(const r of res){
+   if(r.poi.key===app.editingKey)continue;
    const color={ok:'#138064',sudah:'#138064',mengumpulkan:'#d9a400',ragu:'#e8590c'}[r.reason]||'#c92a2a';
    const f=v=>Number.isFinite(v)?Math.round(v):'–';
    const tip=`${esc(r.poi.name)}: ${EVIDENCE_TEXT[r.reason]||r.reason}${r.via?` · lewat ${r.via}`:''}<br>D ${km(r.distance)} · α ${f(r.alpha)}° · miss ${f(r.miss)} m`+

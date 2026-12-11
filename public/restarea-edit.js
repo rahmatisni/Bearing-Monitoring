@@ -32,6 +32,9 @@
  const setPoint=(lat,lng)=>{$('raLat').value=lat.toFixed(7);$('raLng').value=lng.toFixed(7);};
  const setBearing=b=>{$('raBearing').value=b===null?'':String(b);if(b!==null)$('raBearingRange').value=String(b);};
 
+ // POI yang sedang diedit: modul lain (nav-sim) menyembunyikan garis bearing lamanya agar tidak menumpuk dengan pratinjau.
+ const setEditingKey=key=>{app.editingKey=key;window.dispatchEvent(new Event('poi-edit-change'));};
+
  // ---------------- Pratinjau di peta ----------------
  const preview=L.layerGroup().addTo(map);let pin=null;
  const ahead=(p,deg,m)=>{const r=deg*Math.PI/180;return [p.lat+m*Math.cos(r)/111195,p.lng+m*Math.sin(r)/(111195*Math.cos(p.lat*Math.PI/180))];};
@@ -46,7 +49,9 @@
   if(distanceM(o,p)>0.5)L.polyline([[o.lat,o.lng],[p.lat,p.lng]],{color:'#687b90',weight:2,dashArray:'4 4',interactive:false}).addTo(preview);
   if(b!==null){
    const tip=ahead(p,b,250),left=ahead({lat:tip[0],lng:tip[1]},b+150,60),right=ahead({lat:tip[0],lng:tip[1]},b-150,60);
-   L.polyline([[p.lat,p.lng],tip],{color,weight:4,dashArray:'6 5',interactive:false}).addTo(preview);
+   // Garis belakang = cermin garis depan (bearing + 180°), gaya putus-putus sama, tanpa kepala panah.
+   const back=ahead(p,b+180,250);
+   L.polyline([back,[p.lat,p.lng],tip],{color,weight:4,dashArray:'6 5',interactive:false}).addTo(preview);
    L.polyline([left,tip,right],{color,weight:4,interactive:false}).addTo(preview);
   }
   pin=L.marker([p.lat,p.lng],{icon:pinIcon(editing.category),draggable:true,zIndexOffset:4000,title:'Geser untuk memindahkan titik'}).addTo(preview);
@@ -98,6 +103,7 @@
 
  function startEdit(p){
   const kind=KINDS[p.category];
+  setEditingKey(p.key);
   editing={key:p.key,id:p.id,category:p.category,kind,original:{name:p.name,route:p.route,lat:p.lat,lng:p.lng,bearing:p.bearing}};
   $('raNameLabel').textContent=kind.nameLabel;$('raRouteRow').hidden=!kind.route;
   $('raName').value=p.name;$('raRoute').value=['A','B'].includes(p.route)?p.route:'A';
@@ -107,7 +113,7 @@
   $('raEditBox').scrollIntoView({block:'nearest',behavior:'smooth'});
   if(window.matchMedia('(max-width:760px)').matches)$('panelToggle').click();
  }
- function stopEdit(){editing=null;setMode(null);preview.clearLayers();$('raEditForm').hidden=true;setStatus('');}
+ function stopEdit(){if(editing)setEditingKey(null);editing=null;setMode(null);preview.clearLayers();$('raEditForm').hidden=true;setStatus('');}
  $('raCancel').onclick=stopEdit;
 
  // ---------------- Simpan ----------------
